@@ -284,6 +284,9 @@ class CompleteBootstrapFixtures(unittest.TestCase):
         public = self.key.public_key().public_bytes(serialization.Encoding.PEM,
                                                     serialization.PublicFormat.SubjectPublicKeyInfo).decode().strip()
         script = (TREE / 'install.sh').read_text()
+        self.release_tag = re.search(r"^readonly release_tag='([^']+)'$", script, re.M)[1]
+        self.release_version = re.search(r"^readonly release_version='([^']+)'$", script, re.M)[1]
+        self.release_name = re.search(r"^readonly release_name='([^']+)'$", script, re.M)[1]
         script, count = re.subn(r'for marker in [^\n]+; do', "for marker in '" + str(self.marker) + "'; do", script)
         self.assertEqual(count, 1)
         script = script.replace('[[ "$EUID" == 0 ]]', '[[ 0 == 0 ]]')
@@ -296,7 +299,7 @@ class CompleteBootstrapFixtures(unittest.TestCase):
             'dpkg': '#!/bin/sh\n[ "$1" = "--print-architecture" ] || exit 97\nprintf amd64\n',
             'mktemp': '#!/usr/bin/python3\nimport os\nfrom pathlib import Path\np=Path(os.environ["FLS_FIXTURE_WORK"]);p.mkdir(mode=0o700);print(p)\n',
             'curl': '#!/usr/bin/python3\nimport os,sys,shutil\nfrom pathlib import Path\na=sys.argv[1:];name=a[-1].rsplit("/",1)[-1]\n'
-                    'assert name in {"release.json","release.json.sig","fls-community-0.76.0-rc.9-linux-amd64.tar.gz"}\n'
+                    'assert name in {"release.json","release.json.sig",os.environ["FLS_FIXTURE_RELEASE_NAME"]}\n'
                     'with open(os.environ["FLS_FIXTURE_CALLS"],"a") as log:log.write(name+"\\n")\n'
                     'shutil.copyfile(Path(os.environ["FLS_FIXTURE_REMOTE"])/name,a[a.index("--output")+1])\n',
         }
@@ -304,13 +307,14 @@ class CompleteBootstrapFixtures(unittest.TestCase):
             path = self.shims / name; path.write_text(content); path.chmod(0o755)
         self.environment = {**os.environ, 'PATH': str(self.shims) + ':/usr/bin:/bin',
             'FLS_FIXTURE_WORK': str(self.work), 'FLS_FIXTURE_REMOTE': str(self.remote),
-            'FLS_FIXTURE_CALLS': str(self.calls), 'FLS_FIXTURE_PROOF': str(self.proof)}
+            'FLS_FIXTURE_CALLS': str(self.calls), 'FLS_FIXTURE_PROOF': str(self.proof),
+            'FLS_FIXTURE_RELEASE_NAME': self.release_name}
         installer = (b'import os\nfrom pathlib import Path\n'
                      b'Path(os.environ["FLS_FIXTURE_PROOF"]).write_text("fixture installer reached")\n')
-        self.package = self.remote / 'fls-community-0.76.0-rc.9-linux-amd64.tar.gz'
+        self.package = self.remote / self.release_name
         self.package.write_bytes(tar_bytes([('fls-community/bin/fls-install.py', installer)]))
-        self.manifest = {'schema': 'fls-community-release-v1', 'version': '0.76.0',
-                         'tag': 'v0.76.0-rc.9', 'filename': self.package.name,
+        self.manifest = {'schema': 'fls-community-release-v1', 'version': self.release_version,
+                         'tag': self.release_tag, 'filename': self.package.name,
                          'bytes': self.package.stat().st_size, 'sha256': release.digest(self.package)}
         self.sign()
 
@@ -368,6 +372,16 @@ class CompleteBootstrapFixtures(unittest.TestCase):
     def test_unsigned_manifest_change_stops_before_package_download(self):
         self.manifest['sha256'] = '0' * 64
         (self.remote / 'release.json').write_text(json.dumps(self.manifest))
+        result = self.invoke()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.proof.exists())
+        self.assertEqual(self.downloads(), ['release.json', 'release.json.sig'])
+        self.assertFalse(self.work.exists())
+
+    def test_signed_previous_candidate_stops_before_package_download(self):
+        previous = 'v0.76.0-rc.8' if self.release_tag == 'v0.76.0-rc.9' else 'v0.76.0-rc.9'
+        self.manifest.update(tag=previous, filename='fls-community-' + previous[1:] + '-linux-amd64.tar.gz')
+        self.sign()
         result = self.invoke()
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.proof.exists())

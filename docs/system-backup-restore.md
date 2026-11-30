@@ -149,6 +149,8 @@ uygulama veritabanı veya önceki yarım kurtarma durumu bulunmamalıdır. Hedef
 boş alanı hem açılacak paket hem geri yükleme çalışması için yeterli olmalıdır;
 sihirbaz ayrıca alan denetimi yapar.
 
+Hedefte Python 3, OpenSSL, systemd ve iproute2 araçları hazır olmalıdır. Minimal Ubuntu imajlarında kiti açmadan önce `sudo apt-get update` ve `sudo apt-get install -y python3 openssl systemd iproute2` ile temel araçları tamamlayın. Kitin çevrimdışı FLS paketleri başlangıç öncesi işletim sistemi araçlarının yerine geçmez.
+
 Kurtarma akışı ESXi gerektirmez; VirtualBox hedefi de aynı işletim sistemi,
 ext4 ve disk kimliği kontrollerinden geçmelidir. WWN bulunmadığında güvenilir
 seri numarası kullanılabilir. İlk alan kontrolü en az 8 GiB boşluk ister;

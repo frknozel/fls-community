@@ -230,10 +230,16 @@ def inspect_identity():
     aliases = []
     for candidate in Path('/dev/disk/by-uuid').iterdir():
         if not candidate.is_symlink(): continue
-        try: candidate_info = candidate.stat()
+        try:
+            canonical = candidate.resolve(strict=True)
+            candidate_info = canonical.stat()
         except FileNotFoundError: continue
         if not stat.S_ISBLK(candidate_info.st_mode) or candidate_info.st_rdev != info.st_rdev: continue
-        require(candidate.resolve(strict=True) == device and candidate.lstat().st_uid == 0,
+        # /dev/root can be a distinct block node for the same kernel partition.
+        # Match dev_t above, while keeping the UUID link root-owned and in /dev.
+        alias_info = candidate.lstat()
+        require(canonical.is_relative_to(Path('/dev').resolve(strict=True))
+                and stat.S_ISLNK(alias_info.st_mode) and alias_info.st_uid == 0,
                 'root_uuid_alias_mismatch', 'target_check')
         require(str(uuid.UUID(candidate.name)) == candidate.name, 'root_uuid_invalid', 'target_check')
         aliases.append(candidate.name)

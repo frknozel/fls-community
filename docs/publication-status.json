@@ -2,7 +2,7 @@
   "schema": 1,
   "edition": "community",
   "version": "0.76.0",
-  "release_tag": "v0.76.0-rc.9",
+  "release_tag": "v0.76.0-rc.10",
   "license": "Apache-2.0",
   "stage": "release-candidate-independent-vm-acceptance-pending",
   "automatic_installation_available": true,
@@ -14,11 +14,10 @@
   "collector_binary_distributed": "signed-release-asset",
   "support_profile": "Ubuntu 24.04 amd64; plain ext4 root; verified WWN/WWID/serial",
   "pending": [
-    "independent_ingestion_queue_error_and_data_completeness_acceptance",
-    "independent_rehearsal_ui_fix_release_acceptance",
-    "optional_provider_sdk_setup_and_acceptance",
-    "independent_missing_depot_fail_closed_acceptance",
-    "final_collector_transient_storage_fault_and_repair_acceptance"
+    "physical_absent_depot_cold_boot_and_repair",
+    "candidate_recovery_kit_restore_reboot_and_readonly_ui",
+    "candidate_clean_install_acceptance",
+    "optional_provider_sdk_setup_and_acceptance"
   ],
   "independent_vm_checks": {
     "clean_install": "user_confirmed",
@@ -37,7 +36,7 @@
     "ingestion_data_completeness": "pending",
     "reboot_service_health": "user_confirmed"
   },
-  "checks_updated_on": "2026-11-17",
+  "checks_updated_on": "2026-11-30",
   "independent_vm_checks_release_tag": "v0.76.0-rc.4",
   "latest_candidate_clean_vm_acceptance": "pending",
   "system_backup_create_failure": {
@@ -48,14 +47,14 @@
     "fix_acceptance": "user_confirmed_create_and_download"
   },
   "latest_candidate_vm_checks": {
-    "release_tag": "v0.76.0-rc.9",
+    "release_tag": "v0.76.0-rc.10",
     "clean_install": "pending",
     "real_fortigate_log_ingestion": "pending",
     "system_backup_create_and_download": "pending",
     "reboot_and_intake_continuity": "pending",
     "second_disk_migration_and_reboot": "pending",
     "full_restore": "pending",
-    "rehearsal_ui_fix": "pending_new_release_backup",
+    "rehearsal_ui_fix": "pending",
     "queue_and_write_error_acceptance": "pending",
     "ingestion_data_completeness": "pending",
     "missing_depot_fail_closed": "pending"
@@ -284,5 +283,37 @@
     "application_behavior_changed": false,
     "real_uid_drop_fixture": "passed_3_tests_zero_skips",
     "rc7_tag_and_assets_unchanged": true
+  },
+  "rc9_vm_acceptance_20261130": {
+    "release_tag": "v0.76.0-rc.9",
+    "clean_install": "user_confirmed",
+    "real_fortigate_log_ingestion": "user_confirmed",
+    "exact_raw_and_index_records": 192,
+    "missing": 0,
+    "duplicates": 0,
+    "full_raw_and_parsed_fields_verified": true,
+    "post_migration_and_depot_repair_rechecks": "passed",
+    "installed_collector_fault_tests": {
+      "tests": 23,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "original_30s_capacity_bound_preserved": true
+    },
+    "managed_depot_stop_and_repair": "passed",
+    "quiesced_ext4_readonly_startup_and_repair": "passed",
+    "physical_absent_depot_cold_boot": "pending",
+    "system_backup_create_download_and_verify": "passed_root_cli_product_adapter_not_http_login",
+    "actual_kit_restore": "failed_before_apply_root_uuid_alias_mismatch",
+    "clean_reboot_investigation": "deferred_by_operator",
+    "arbitrary_crash_powerloss_or_media_corruption_guarantee": false
+  },
+  "recovery_root_alias_followup": {
+    "observed_release_tag": "v0.76.0-rc.9",
+    "code": "root_uuid_alias_mismatch",
+    "fixed_in": "v0.76.0-rc.10",
+    "fix_scope": "same_kernel_block_partition_under_distinct_device_names",
+    "root_uuid_ownership_and_hardware_guards_preserved": true,
+    "actual_candidate_kit_restore_acceptance": "pending"
   }
 }

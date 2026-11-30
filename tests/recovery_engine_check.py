@@ -83,7 +83,10 @@ class RecoveryEngineTests(unittest.TestCase):
                  'proc/sys/kernel/random/boot_id': '11111111-1111-4111-8111-111111111111\n',
                  'proc/self/mountinfo': '29 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw\n',
                  'sys/dev/block/8:1/partition': '1\n', 'sys/dev/block/device/wwid': 'naa.5000000000000001\n',
-                 'dev/sda1': 'fixture block device', 'dev/sda2': 'second fixture device'}
+                 'dev/sda1': 'fixture block device', 'dev/sda2': 'second fixture device',
+                 'dev/root': 'same partition under a distinct block node',
+                 'outside/root-node': 'same partition outside the device namespace',
+                 'dev/not-a-block': 'regular file'}
         for name, value in files.items():
             path = root/name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(value)
         (root/'var/lib/fls-recovery').mkdir(parents=True)
@@ -102,8 +105,10 @@ class RecoveryEngineTests(unittest.TestCase):
             value = real_path(value)
             if kwargs.get('follow_symlinks') is False: return real_stat(value, *args, **kwargs)
             resolved = real_path(os.path.realpath(value, strict=True)) if str(value).startswith(str(root/'dev')) else value
-            if resolved in [root/'dev/sda1', root/'dev/sda2']:
-                return types.SimpleNamespace(st_mode=stat.S_IFBLK | 0o600, st_rdev=os.makedev(8, 1 if resolved.name == 'sda1' else 2))
+            devices = {root/'dev/sda1': 1, root/'dev/sda2': 2, root/'dev/root': 1,
+                       root/'outside/root-node': 1}
+            if resolved in devices:
+                return types.SimpleNamespace(st_mode=stat.S_IFBLK | 0o600, st_rdev=os.makedev(8, devices[resolved]))
             return real_stat(value, *args, **kwargs)
         with patch.object(engine, 'Path', side_effect=path), patch.object(engine, '_capture', side_effect=capture), \
              patch.object(engine.os, 'stat', side_effect=device_stat), \
@@ -172,6 +177,45 @@ class RecoveryEngineTests(unittest.TestCase):
             extra.unlink()
             (root/'sys/dev/block/device/wwid').write_text('t10.virtual-disk')
             self.assertEqual(engine.inspect_identity()['root_identity'], {'kind':'wwid','value':'t10.virtual-disk'})
+
+    def test_identity_accepts_distinct_root_and_uuid_nodes_for_the_same_kernel_partition(self):
+        with self.target_fixture() as root, patch.object(engine, '_capture', side_effect=AssertionError('identity must not fork')):
+            before = engine.inspect_identity()
+            mount = root/'proc/self/mountinfo'
+            mount.write_text(mount.read_text().replace('/dev/sda1', '/dev/root'))
+            after = engine.inspect_identity()
+            self.assertNotEqual(before['root_device'], after['root_device'])
+            self.assertEqual(after['root_device'], str(root/'dev/root'))
+            for field in ('root_uuid', 'root_major_minor', 'root_identity', 'root_identity_sha256'):
+                self.assertEqual(before[field], after[field])
+
+    def test_identity_rejects_uuid_targets_with_another_device_or_regular_file(self):
+        with self.target_fixture() as root:
+            alias = root/'dev/disk/by-uuid/11111111-2222-4333-8444-555555555555'
+            for target in ('../../sda2', '../../not-a-block'):
+                with self.subTest(target=target):
+                    alias.unlink(); alias.symlink_to(target)
+                    with self.assertRaisesRegex(engine.RecoveryError, 'root_uuid_ambiguous'):
+                        engine.inspect_identity()
+
+    def test_identity_rejects_nonroot_uuid_link_even_for_the_correct_partition(self):
+        with self.target_fixture() as root:
+            alias = root/'dev/disk/by-uuid/11111111-2222-4333-8444-555555555555'
+            current_stat = engine.os.stat
+            def foreign_link(value, *args, **kwargs):
+                if Path(value) == alias and kwargs.get('follow_symlinks') is False:
+                    return types.SimpleNamespace(st_mode=stat.S_IFLNK | 0o777, st_uid=1000)
+                return current_stat(value, *args, **kwargs)
+            with patch.object(engine.os, 'stat', side_effect=foreign_link):
+                with self.assertRaisesRegex(engine.RecoveryError, 'root_uuid_alias_mismatch'):
+                    engine.inspect_identity()
+
+    def test_identity_rejects_uuid_redirect_outside_dev_even_with_the_same_device_number(self):
+        with self.target_fixture() as root:
+            alias = root/'dev/disk/by-uuid/11111111-2222-4333-8444-555555555555'
+            alias.unlink(); alias.symlink_to('../../../outside/root-node')
+            with self.assertRaisesRegex(engine.RecoveryError, 'root_uuid_alias_mismatch'):
+                engine.inspect_identity()
 
     def test_full_target_inspection_keeps_freshness_and_bounded_probe_failure_reason(self):
         with self.target_fixture(), patch.object(engine, '_capture', side_effect=engine.subprocess.TimeoutExpired('fixture',60)) as capture:
