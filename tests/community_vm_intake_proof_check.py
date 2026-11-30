@@ -17,7 +17,8 @@ class Checks(unittest.TestCase):
                     serial='RC9TEST_1234567890ABCDEF',base_ns=1794918900123456000)
         self.api_key_count='0'  # Actual RC9 MariaDB JSON_OBJECT(COUNT(*)) result.
         t.a=types.SimpleNamespace(command='check-before',state=self.base)
-        self.patches=[patch.object(t,'RAW',self.raw),patch.object(t,'active'),patch.object(t.time,'sleep')]
+        self.patches=[patch.object(t,'RAW',self.raw),patch.object(t,'active'),patch.object(t.time,'sleep'),
+                      patch.object(t,'MAX_RAW_SCAN_BYTES',256*1024*1024)]
         for item in self.patches:item.start()
         self.rows=[]; self.write_series(96)
     def tearDown(self):
@@ -58,7 +59,7 @@ class Checks(unittest.TestCase):
         return baseline
     def replace_migration_baseline(self,value):
         (self.base/'check-after.json').write_bytes(t.canonical(value))
-    def recheck_main(self,boot='boot-after'):
+    def recheck_main(self,boot='boot-after',extra_args=()):
         # Exercise the real CLI's ownership/permission checks on /tmp files.
         # Only the permitted /var/tmp path's representation is mapped to this fixture.
         base=self.base; virtual='/var/tmp/fls-rc9-intake-offline'
@@ -78,9 +79,87 @@ class Checks(unittest.TestCase):
              patch.object(t.socket,'create_connection',side_effect=AssertionError('TCP send')) as connect, \
              patch.object(t.socket,'socket',side_effect=AssertionError('unexpected socket')) as sock, \
              patch.object(t.os,'open',side_effect=readonly_open),contextlib.redirect_stdout(output):
-            status=t.main(['recheck-after-migration','--state',virtual])
+            status=t.main(['recheck-after-migration','--state',virtual,*extra_args])
             save.assert_not_called(); connect.assert_not_called(); sock.assert_not_called()
         return status,json.loads(output.getvalue()),guard,active
+    @contextlib.contextmanager
+    def padded_history(self,length):
+        # Simulate bounded reads of a large unrelated later file, without
+        # allocating/writing hundreds of MiB or bypassing raw_rows itself.
+        padding=self.raw/'2026-11-18-00.jsonl'; padding.write_bytes(b'')
+        identity=(padding.stat().st_dev,padding.stat().st_ino)
+        real_fdopen=os.fdopen; streams=[]
+        class PaddingStream:
+            def __init__(self,fd):self.fd=fd;self.position=0;self.chunk=b'x'*4000001
+            def __enter__(self):return self
+            def __exit__(self,*args):os.close(self.fd)
+            def fileno(self):return self.fd
+            def tell(self):return self.position
+            def readline(self,size):
+                count=min(size,length-self.position);self.position+=count
+                return self.chunk if count==len(self.chunk) else self.chunk[:count]
+        def fdopen(fd,*args,**kwargs):
+            info=os.fstat(fd)
+            if (info.st_dev,info.st_ino)==identity:
+                stream=PaddingStream(fd);streams.append(stream);return stream
+            return real_fdopen(fd,*args,**kwargs)
+        with patch.object(t.os,'fdopen',side_effect=fdopen):yield streams
+    def test_database_filters_keep_sargable_and_exact_byte_serial_predicates(self):
+        captured=[]
+        def query(*args,**kwargs):
+            captured.append(kwargs['input'].decode())
+            self.assertEqual(kwargs['timeout'],20)
+            return self.fake_database(*args,**kwargs)
+        with patch.object(t.subprocess,'run',side_effect=query):self.assertEqual(t.database(self.s)[0],17)
+        self.assertEqual(len(captured),1);sql=captured[0];serial=self.s['serial']
+        self.assertIn("WHERE e.devid='%s' AND BINARY e.devid=BINARY '%s'"%(serial,serial),sql)
+        self.assertIn("WHERE d.serial='%s' AND BINARY d.serial=BINARY '%s'"%(serial,serial),sql)
+        self.assertIn('SET SESSION max_statement_time=5;',sql)
+        self.assertIn('ORDER BY e.id LIMIT 1025;',sql)
+        self.assertNotIn('FORCE INDEX',sql)
+    def test_case_variant_index_device_is_rejected_with_expanded_budget(self):
+        self.prepare_migration_recheck();self.rows[-1]['devid']=self.s['serial'].lower()
+        status,result,_,_=self.recheck_main(extra_args=('--max-raw-scan-mib','512'))
+        self.assertEqual(status,1);self.assertEqual(result['error_code'],'index_fields_or_timestamp_mismatch')
+    def test_cli_default_and_explicit_256_scan_budgets_fail_closed_on_large_history(self):
+        self.prepare_migration_recheck()
+        with self.padded_history(300*1024*1024) as streams:
+            for args in ((),('--max-raw-scan-mib','256')):
+                with self.subTest(args=args):
+                    status,result,_,_=self.recheck_main(extra_args=args)
+                    self.assertEqual(status,1);self.assertEqual(result['error_code'],'fresh_vm_scan_limit')
+                    self.assertLess(streams[-1].position,300*1024*1024)
+    def test_cli_512_budget_reads_full_later_history_and_keeps_all_192_id_checks(self):
+        baseline=self.prepare_migration_recheck()
+        with self.padded_history(300*1024*1024) as streams:
+            status,result,_,_=self.recheck_main(extra_args=('--max-raw-scan-mib','512'))
+            self.assertEqual(status,0);self.assertEqual(result['exact_raw_and_index_records'],192)
+            self.assertTrue(result['full_raw_and_parsed_fields_verified'])
+            self.assertEqual(result['max_raw_scan_bytes'],512*1024*1024)
+            self.assertEqual(streams[-1].position,300*1024*1024)
+            self.assertEqual(json.loads((self.base/'check-after.json').read_bytes())['matched'],baseline['matched'])
+            self.rows[-1]['id']='999999'
+            status,result,_,_=self.recheck_main(extra_args=('--max-raw-scan-mib','512'))
+            self.assertEqual(status,1);self.assertEqual(result['error_code'],'post_migration_records_changed_or_reindexed')
+    def test_cli_512_budget_still_rejects_cumulative_overflow_without_partial_proof(self):
+        self.prepare_migration_recheck();series_bytes=next(self.raw.glob('*')).stat().st_size
+        with self.padded_history(512*1024*1024) as streams:
+            status,result,_,_=self.recheck_main(extra_args=('--max-raw-scan-mib','512'))
+            self.assertEqual(status,1);self.assertEqual(result['error_code'],'fresh_vm_scan_limit')
+            self.assertGreater(streams[-1].position+series_bytes,512*1024*1024)
+            self.assertNotIn('exact_raw_and_index_records',result)
+    def test_cli_scan_budget_resets_to_default_on_each_invocation(self):
+        self.prepare_migration_recheck()
+        for args,mib in ((('--max-raw-scan-mib','512'),512),((),256)):
+            status,result,_,_=self.recheck_main(extra_args=args)
+            self.assertEqual(status,0);self.assertEqual(result['max_raw_scan_bytes'],mib*1024*1024)
+    def test_cli_invalid_scan_budgets_fail_before_any_host_observation(self):
+        for value in ('0','255','257','1024','-1','512.0','unlimited'):
+            with self.subTest(value=value),patch.object(t,'read') as read,patch.object(t,'guard') as guard, \
+                 patch.object(t,'database') as database,contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as status:t.main(['recheck-after-migration','--max-raw-scan-mib',value])
+                self.assertEqual(status.exception.code,2)
+                read.assert_not_called();guard.assert_not_called();database.assert_not_called()
     def test_migration_recheck_accepts_new_inode_without_requiring_a_new_boot(self):
         baseline=self.prepare_migration_recheck(); path=next(self.raw.glob('*')); old_inode=path.stat().st_ino
         data=path.read_bytes(); path.rename(self.base/'retained-before-migration.jsonl'); path.write_bytes(data)

@@ -58,8 +58,8 @@ def database(s):
     cols='type subtype action policyid srcip dstip dstport devid vd sessionid'.split()
     pairs=','.join("'%s',CAST(e.%s AS CHAR)"%(c,c) for c in cols)
     query="""SET SESSION max_statement_time=5; START TRANSACTION READ ONLY;
-SELECT JSON_OBJECT('device',d.id,'enabled',d.enabled,'default',d.is_default,'vd',d.vdom,'peer',s.peer_ip,'source',s.source_ip,'receiver',s.receiver_ip,'admitted',s.receiver_admitted,'keys',(SELECT COUNT(*) FROM fortigate_credentials c WHERE c.connection_id=d.id)) FROM fortigate_connections d LEFT JOIN fortigate_setup s ON s.connection_id=d.id WHERE BINARY d.serial=BINARY 'SERIAL';
-SELECT JSON_OBJECT('id',CAST(e.id AS CHAR),'file',s.name,'offset',e.byte_offset,'length',e.byte_length,'line',e.line_number,'sha',LOWER(HEX(e.raw_sha256)),'fields',HEX(e.fields),'inode',s.inode,'checkpoint',s.byte_offset,'invalid',s.invalid_rows,'event_at',DATE_FORMAT(e.event_at,'%Y-%m-%d %H:%i:%s.%f'),'received_at',DATE_FORMAT(e.received_at,'%Y-%m-%d %H:%i:%s.%f'),'outcome',e.outcome,'reason',e.reason_code,'rating',e.rating_error,PAIRS) FROM events e JOIN source_files s ON s.id=e.file_id WHERE BINARY e.devid=BINARY 'SERIAL' ORDER BY e.id LIMIT 1025;
+SELECT JSON_OBJECT('device',d.id,'enabled',d.enabled,'default',d.is_default,'vd',d.vdom,'peer',s.peer_ip,'source',s.source_ip,'receiver',s.receiver_ip,'admitted',s.receiver_admitted,'keys',(SELECT COUNT(*) FROM fortigate_credentials c WHERE c.connection_id=d.id)) FROM fortigate_connections d LEFT JOIN fortigate_setup s ON s.connection_id=d.id WHERE d.serial='SERIAL' AND BINARY d.serial=BINARY 'SERIAL';
+SELECT JSON_OBJECT('id',CAST(e.id AS CHAR),'file',s.name,'offset',e.byte_offset,'length',e.byte_length,'line',e.line_number,'sha',LOWER(HEX(e.raw_sha256)),'fields',HEX(e.fields),'inode',s.inode,'checkpoint',s.byte_offset,'invalid',s.invalid_rows,'event_at',DATE_FORMAT(e.event_at,'%Y-%m-%d %H:%i:%s.%f'),'received_at',DATE_FORMAT(e.received_at,'%Y-%m-%d %H:%i:%s.%f'),'outcome',e.outcome,'reason',e.reason_code,'rating',e.rating_error,PAIRS) FROM events e JOIN source_files s ON s.id=e.file_id WHERE e.devid='SERIAL' AND BINARY e.devid=BINARY 'SERIAL' ORDER BY e.id LIMIT 1025;
 COMMIT;""".replace('SERIAL',s['serial']).replace('PAIRS',pairs)
     env={k:v for k,v in os.environ.items() if not k.startswith(('MYSQL','MARIADB'))}
     r=subprocess.run(['/usr/bin/mariadb','--no-defaults','--protocol=SOCKET','--socket=/run/mysqld/mysqld.sock','--user=root','--database=fls','--batch','--raw','--skip-column-names','--default-character-set=utf8mb4'],input=query.encode(),capture_output=True,timeout=20,env=env)
@@ -128,16 +128,20 @@ def check(s, boot):
                     exact_raw_and_index_records=len(matched),missing=0,duplicates=0,
                     new_boot_observed=boot!=baseline['boot_id'] if recheck else bool(before),
                     full_raw_and_parsed_fields_verified=True,source_order_guaranteed=False,matched=matched,
+                    max_raw_scan_bytes=MAX_RAW_SCAN_BYTES,
                     sql_write_queries_executed=False,services_changed=False,reboot_executed=False)
     raise ValueError('timeout_waiting_for_complete_raw_and_index_series')
 def main(argv=None):
-    global a
+    global a, MAX_RAW_SCAN_BYTES
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('command',choices=['init','send-before','check-before','check-reboot','send-after','check-after','recheck-after-migration'])
     p.add_argument('--state',type=Path,default=Path('/var/tmp/fls-rc9-intake'),help='Private new state directory directly under /var/tmp.')
+    p.add_argument('--max-raw-scan-mib',type=int,choices=(256,512),default=256,
+                   help='Cumulative full-history raw read budget in MiB (default: 256); integrity checks are unchanged.')
     for name in ('target','dmi-prefix','release-manifest-sha256','collector-sha256','installation-id'):
         p.add_argument('--'+name,help='Required for init; retained in root-owned state. '+('Local nonloopback IPv4 receiver AND sender.' if name=='target' else 'Installed inventory bytes SHA256 (receipt release_sha256).' if name=='release-manifest-sha256' else 'Expected target identity.'))
     a=p.parse_args(argv)
+    MAX_RAW_SCAN_BYTES=a.max_raw_scan_mib*1024*1024
     try:
         need(os.geteuid()==0,'run_only_as_root_on_new_test_vm')
         need(a.state.is_absolute() and a.state.parent==Path('/var/tmp') and re.fullmatch(r'fls-rc9-intake[-A-Za-z0-9_]*',a.state.name),'use_private_var_tmp_state')

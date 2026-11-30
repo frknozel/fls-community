@@ -105,6 +105,13 @@ yolunu saklayın. Başarılı hazırlıktan sonra kaynak panelde doğrulanmış 
 işlemiyle başlangıç kitini indirin. Yedek, kit ve varsa ayrı `age` anahtarı
 kurtarma hedefinde birlikte kullanılacaktır.
 
+Araç mevcut Ubuntu paket listelerini kullanır; bunları kendisi yenilemez.
+İndirme hatasının ayrıntıları, özel günlükle aynı çalışma dizinindeki
+`guest-debs-download.log` dosyasındadır. Eski paket sürümlerine ait adresler
+HTTP404 döndürüyorsa kaynak VM'de `sudo apt-get update` ile paket listelerini
+yenileyip aynı hazırlama komutunu tekrar çalıştırın. Bu işlem paket kurmaz veya
+yükseltmez; başarısız denemenin günlüklerini koruyun.
+
 Hazırlama aracı her denemede yeni, özel bir çalışma dizini kullanır. İndirme
 başlamadan oluşan bir araç hatasını düzeltmek için kaynak VM'yi yeniden kurmak
 gerekmez; güncellenmiş bağımsız araçla ön kontrol ve hazırlık tekrarlanabilir.
