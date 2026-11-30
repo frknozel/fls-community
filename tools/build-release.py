@@ -17,6 +17,7 @@ import subprocess
 import tarfile
 
 SCHEMA='fls-community-release-files-v1'
+ACCEPTANCE=('external_clean_vm_pending','external_clean_vm_passed')
 # A usable installer release must also carry its logs-free backup resources.
 # These must be tracked by the sanitized export, not merely found on disk.
 REQUIRED_RUNTIME_RESOURCES=frozenset({'bin/system-backup.py', 'docs/system-backup-restore.md'})
@@ -78,7 +79,8 @@ def verify_source_offer(source,offer):
     if seen!=set(expected):raise ValueError('source_offer_file_missing')
 
 
-def build(source,components,destination,tag,key):
+def build(source,components,destination,tag,key,acceptance=ACCEPTANCE[0]):
+    if acceptance not in ACCEPTANCE:raise ValueError('release_acceptance_invalid')
     source=source.resolve(strict=True);components=components.resolve(strict=True)
     destination=destination.absolute();key=key.resolve(strict=True)
     if destination.exists() or destination.is_symlink():raise ValueError('new_destination_required')
@@ -86,6 +88,7 @@ def build(source,components,destination,tag,key):
     if key.stat().st_mode&0o077 or not key.is_file():raise ValueError('private_key_permissions_invalid')
     version=(source/'VERSION').read_text().strip()
     if not re.fullmatch(r'\d+\.\d+\.\d+',version) or not re.fullmatch('v'+re.escape(version)+r'(?:-rc\.\d+)?',tag):raise ValueError('version_tag_mismatch')
+    if tag=='v'+version and acceptance!=ACCEPTANCE[1]:raise ValueError('stable_acceptance_required')
     baseline=json.loads((source/'.fls-community-manifest.json').read_text())
     source_rows=baseline.get('files',[])
     # The exporter manifest's map format is intentionally accepted as well.
@@ -126,7 +129,7 @@ def build(source,components,destination,tag,key):
     verify_source_offer(tree,offer)
     manifest={'schema':'fls-community-release-v1','version':version,'tag':tag,
               'filename':filename,'bytes':package.stat().st_size,'sha256':digest(package),
-              'platform':'ubuntu24.04-amd64','acceptance':'external_clean_vm_pending',
+              'platform':'ubuntu24.04-amd64','acceptance':acceptance,
               'collector_source':{'filename':offer.name,'bytes':offer.stat().st_size,'sha256':digest(offer)}}
     signed=destination/'release.json';signed.write_text(json.dumps(manifest,sort_keys=True,indent=2)+'\n')
     subprocess.run(['openssl','pkeyutl','-sign','-inkey',str(key),'-rawin','-in',str(signed),'-out',str(destination/'release.json.sig')],check=True)
@@ -139,7 +142,9 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('source','components','destination','key'):parser.add_argument('--'+name,type=Path,required=True)
     parser.add_argument('--tag',required=True)
-    args=parser.parse_args();build(args.source,args.components,args.destination,args.tag,args.key)
+    parser.add_argument('--acceptance',choices=ACCEPTANCE,default=ACCEPTANCE[0],
+                        help='Publisher assertion of external VM acceptance; stable tags require passed.')
+    args=parser.parse_args();build(args.source,args.components,args.destination,args.tag,args.key,args.acceptance)
 
 
 if __name__=='__main__':main()

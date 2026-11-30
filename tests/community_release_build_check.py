@@ -98,9 +98,9 @@ class ReleaseBuilderFixtures(unittest.TestCase):
         Path(args[args.index('-out') + 1]).write_bytes(b'0' * 64)
         return type('Completed', (), {'returncode': 0})()
 
-    def build(self):
+    def build(self, tag='v0.76.0-rc.9', **options):
         with patch.object(release.subprocess, 'run', side_effect=self.fake_sign), contextlib.redirect_stdout(io.StringIO()):
-            return release.build(self.source, self.components, self.destination, 'v0.76.0-rc.9', self.key)
+            return release.build(self.source, self.components, self.destination, tag, self.key, **options)
 
     def test_full_builder_creates_exact_three_field_inventory_and_pinned_assets(self):
         outer = self.build()
@@ -237,6 +237,35 @@ class ReleaseBuilderFixtures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'version_tag_mismatch'):
             release.build(self.source, self.components, self.destination, 'v0.75.0', self.key)
         self.assertFalse(self.destination.exists())
+
+    def test_stable_cli_signs_explicit_passed_acceptance_and_stable_asset_names(self):
+        argv = ['build-release.py', '--source', str(self.source), '--components', str(self.components),
+                '--destination', str(self.destination), '--tag', 'v0.76.0', '--key', str(self.key),
+                '--acceptance', 'external_clean_vm_passed']
+        with patch.object(sys, 'argv', argv), patch.object(release.subprocess, 'run', side_effect=self.fake_sign), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            release.main()
+        outer = json.loads(output.getvalue())
+        self.assertEqual(outer, json.loads((self.destination / 'release.json').read_text()))
+        self.assertEqual(outer['acceptance'], 'external_clean_vm_passed')
+        self.assertEqual(outer['tag'], 'v0.76.0')
+        self.assertEqual(outer['filename'], 'fls-community-0.76.0-linux-amd64.tar.gz')
+        self.assertEqual(outer['sha256'], release.digest(self.destination / outer['filename']))
+        self.assertEqual(len(self.sign_calls), 1)
+
+    def test_stable_default_pending_is_rejected_before_output_or_signing(self):
+        with self.assertRaisesRegex(ValueError, 'stable_acceptance_required'):
+            self.build(tag='v0.76.0')
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(self.sign_calls, [])
+
+    def test_invalid_acceptance_is_rejected_before_output_or_signing(self):
+        for value in ('passed', '', None, True):
+            with self.subTest(acceptance=value):
+                with self.assertRaisesRegex(ValueError, 'release_acceptance_invalid'):
+                    self.build(acceptance=value)
+                self.assertFalse(self.destination.exists())
+                self.assertEqual(self.sign_calls, [])
 
     def test_missing_corresponding_source_never_signs(self):
         self.offer.unlink()

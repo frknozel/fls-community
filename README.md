@@ -2,11 +2,13 @@
 
 FortiGate loglarını toplamak, incelemek, bütünlüğünü doğrulamak ve arşivlemek için açık kaynak yazılım. FLS kaynakları **Apache-2.0** lisanslıdır; Community sürümünde süreli kullanım veya ücretli özellik kilidi yoktur.
 
-**0.76.0-rc.10, kararlı sürüm öncesi doğrulama adayıdır.** Kurtarma ön kontrolü, kök bölümünün farklı aygıt adlarını kernel aygıt numarasıyla eşleştirir. UUID bağlantısının root sahipliği, gerçek blok aygıtı, düz ext4 bölüm ve kalıcı fiziksel kimlik kontrolleri korunur. RC9 collector binary’si değişmez. Bağımsız VM kabulü tamamlanmadan kararlı sürüm sayılmaz.
+**FLS Community 0.76.0 ilk kararlı Community sürümüdür.** Kurtarma ön kontrolü aynı kernel bölümünü gösteren farklı blok aygıtı adlarını kabul eder; UUID bağlantısının root sahipliği, gerçek blok aygıtı, düz ext4 bölüm ve kalıcı fiziksel kimlik koşulları korunur. Desteklenen profil temiz Ubuntu 24.04 amd64 kurulumudur; yerinde güncelleme desteği yoktur.
 
 Kurtarma provası panelindeki yanlış disk hatası ve uygulanmayacak log alımı düğmeleri önceki sürümlerde düzeltilmiştir. Prova paneli otomatik işlerin kapalı olduğunu açıklar; ilgili API isteklerini kuyruğa yazmadan reddeder. Yeni sistem yedekleri, varsa ayrı fiziksel depo mount tanımını da kapsar. Gerçek depo dosya sistemi salt okunur olduğunda depolama ön denetimi bunu reddeder.
 
-RC6'da ayrı Ubuntu VM üzerinde temiz kurulum, gerçek FortiGate log alımı, ikinci diske taşıma, yeniden başlatma sonrası alım ve logsuz yedek oluşturma doğrulandı. Bu yedek ayrı Ubuntu VM'ye tek diskte geri yüklendi; hesaplar ve ayarlar korundu, geçmiş loglar boş kaldı ve yeniden başlatmada prova paneli açıldı. Bu sonuçlar RC6'ya aittir. RC9'da temiz kurulum ve gerçek FortiGate alımı kullanıcı tarafından doğrulandı. Aynı 192 sentetik kaydın bütün ham/indeks alanları, taşıma ve depo onarımı sonrasında eksiksiz ve tekrarsız kaldı. Kurulu collector 23 geçici hata testini geçti. Yönetilen depo durdurma ve gerçek salt okunur ext4 başlangıç koruması doğrulandı; fiziksel depo yokluğu ve yeni kit ile tam kurtarma/reboot kabulü hâlâ bekliyor. [Test adımları ve sınırlar](docs/installation.md).
+RC6'da ayrı Ubuntu VM üzerinde temiz kurulum, gerçek FortiGate log alımı, ikinci diske taşıma, yeniden başlatma sonrası alım ve logsuz yedek oluşturma doğrulandı. Bu yedek ayrı Ubuntu VM'ye tek diskte geri yüklendi; hesaplar ve ayarlar korundu, geçmiş loglar boş kaldı ve yeniden başlatmada prova paneli açıldı. Bu sonuçlar RC6'ya aittir. RC9 ile gerçek FortiGate alımı, 192 tam raw/indeks kaydının taşıma ve kontrollü depo onarımı sonrasında eksiksiz/tekrarsız kalması, 23 collector hata senaryosu, yönetilen depo durdurma, gerçek salt okunur ext4 ve fiziksel depo yokluğu cold boot/onarım doğrulandı. Bu kanıtlar değişmeyen RC9 collector ve ilgili alım/depo koduna aittir; kararlı paketin yeni VM koşuları diye sunulmaz.
+
+İmzalı RC10 adayıyla temiz kurulum, alım duraklatılmışken normal reboot, ilk admin parola değişimi/giriş ve yeni logsuz yedeğin üç authenticated indirmesi doğrulandı. Bu yedeğe bağlı gerçek kit ayrı temiz Ubuntu hedefinde tek diskli prova açtı; yapılandırma ve anahtarlar korundu, geçmiş loglar boş, dış işler maskeli kaldı. Normal reboot sonrasında aynı durum, üç prova servisi ve salt okunur 8443 paneli yeniden doğrulandı. Kararlı paket bu sınanan uygulama/native kodunu değiştirmeyen sürüm metadata yeniden paketlemesidir. [Kabul adımları ve kapsam](docs/installation.md).
 
 RC8'de kuyruğun kendi dosyasına yazma `ENOSPC` hatasında kayıt kaybı yeniden üretildi. RC9 adayı bu hata için yeni collector düzeltmesini içerir; kabul kapsamı geçici hata, onarım ve kontrollü yeniden başlatmadır. Hata sürerken durdurma tamamlanmayabilir; önce depolama onarılır. TCP gönderiminin tamamlanması kalıcı teslim onayı değildir. Süreç çökmesi, güç kesintisi veya keyfi disk bozulması altında her kaydın tam bir kez teslimi garanti edilmez.
 
@@ -20,7 +22,7 @@ Ubuntu **24.04 LTS amd64**, **8 GiB RAM**, en az **40 GiB boş alan**, düz **ex
 sudo apt-get update
 sudo apt-get install -y curl ca-certificates openssl python3
 curl --fail --show-error --location --proto '=https' \
-  https://raw.githubusercontent.com/frknozel/fls-community/v0.76.0-rc.10/install.sh \
+  https://raw.githubusercontent.com/frknozel/fls-community/v0.76.0/install.sh \
   -o fls-install.sh
 sudo bash fls-install.sh --check
 ```
