@@ -1,7 +1,9 @@
-# Güvenlik bildirimi
+# Security reporting
 
-Güvenlik açıklarını GitHub'ın bu depo için sunduğu **Security → Advisories → Report a vulnerability** bölümünden özel olarak bildirin. Özel bildirim seçeneği görünmüyorsa kamuya açık bir issue'ya istismar ayrıntısı veya sır koymayın; yalnız özel iletişim kanalı talep edin.
+**English** | [Türkçe](SECURITY.tr.md)
 
-Loglar kişisel bilgiler ve ağ ayrıntıları içerebilir. Sorunu mümkünse sentetik örneklerle anlatın. Gerçek log, sistem yedeği, kurtarma anahtarı, TLS özel anahtarı, API/TSA/FTPS parolası veya erişim token'ı paylaşmayın.
+If GitHub offers **Security → Advisories → Report a vulnerability** for this repository, use it to report a vulnerability privately. If that option is unavailable, request a private contact channel without posting exploit details or secrets in a public issue.
 
-Bu hazırlık sürümü için bir güvenlik destek süresi veya yanıt SLA'sı ilan edilmemiştir. Otomatik kurulum ve disk taşıma yürütmesi henüz yayımlanmamıştır. Üretim ortamında kullanım öncesinde kurulum, kurtarma ve depolama geçişi ayrı bir test hedefinde doğrulanmalıdır.
+Logs may contain personal information and network details. Describe the problem with synthetic examples where possible. Do not share real logs, system backups, recovery keys, TLS private keys, API/TSA/FTPS passwords or access tokens.
+
+**FLS Community 0.76.0 is the current stable release.** No security support period or response SLA has been announced. The supported profile is a clean Ubuntu 24.04 amd64 installation with a plain ext4 system partition. Validate installation, recovery and storage migration on a separate test target before using them in production. See the [installation guide](docs/installation.md) and [backup and restore guide](docs/system-backup-restore.md) for scope and limits.

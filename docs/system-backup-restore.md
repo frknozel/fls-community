@@ -1,276 +1,285 @@
-# FLS Community logsuz sistem yedeği ve kurtarma provası
+# FLS Community system backup and recovery rehearsal
 
-FLS System Backup; uygulamayı, veritabanı tablo yapılarını, kullanıcı ve yetkileri,
-cihaz/aktarım ayarlarını, FLS veritabanı hesaplarını ve gerekli kasa, imza ve TLS
-anahtarlarını korur. Veritabanından yalnız yapılandırma tablolarının satırları
-alınır. Ham loglar, olaylar, geçmiş raporlar, arşivler, zaman damgası kanıtları,
-alıcı kuyruğu, oturumlar, önbellekler ve eski yedek dosyaları bu pakette yoktur.
-Bu paket Ubuntu disk imajı değildir; açılış düzenini veya geçmiş logları kurtarmaz.
+[English](system-backup-restore.md) · [Türkçe](system-backup-restore.tr.md)
 
-RC6'nın iki diskli kullanıcı VM'sinde yedek oluşturma ve indirme doğrulandı.
-Paylaşılan paketin dosya/kaynak hash'leri, logsuz SQL kapsamı ve imza/TLS anahtar
-eşleşmeleri salt okunur incelendi. Aynı yedekle ayrı ve temiz Ubuntu 24.04 amd64
-VirtualBox hedefinde tek diskli kurtarma provası kullanıcı tarafından tamamlandı:
-sihirbaz `succeeded · complete` sonucunu verdi, yedekteki yönetici hesabıyla giriş
-yapıldı, üç prova servisi etkin ve başarısız birim sayısı sıfırdı. Log alıcısı ve
-indeksleyici maskeli kaldı; depolama yeni hedef kimliğiyle `system-root` olarak
-doğrulandı. Yeniden başlatma sonrasında da `8443` prova paneline giriş yapıldı;
-aynı üç servis etkin, başarısız birim sayısı sıfır, log alıcısı ve indeksleyici
-maskeliydi. Depolama aynı hedef kimliğiyle `system-root` kaldı. Kullanıcı ve cihaz
-ayarları korundu, geçmiş loglar boş ve log alımı duraklatılmış durumdaydı.
-Kullanıcı bu başarılı kurtarma noktasını ayrı bir VM snapshot'ıyla sakladı.
-Bu RC6 yedeğinde fiziksel ana depo birimi `srv-fls\x2dstorage.mount` eksiktir;
-altı bind mount ve servis bağımlılıkları ise bulunur. Özgün hibrit düzeni bu
-paketten birebir yeniden kurma tamamlanmış bir kurtarma yöntemi değildir.
-Aşağıdaki tek diskli prova motoru eski mount'ları ve HDD bağımlılıklarını
-yüklemez; hedef kimliğiyle yeni `system-root` düzeni oluşturur. Dolayısıyla bu
-eksik, desteklenen tek diskli prova akışını engellemez. Geliştirme kaynağındaki
-kapsam düzeltmesi ana depo birimini sonraki yedekler için de seçer; mevcut
-imzalı RC6 kurulum paketi ve alınmış yedek bu kaynak güncellemesiyle değişmez.
+FLS System Backup preserves the application, database schemas, users and permissions,
+device and transfer settings, FLS database accounts, and the required credential,
+signing and TLS keys. Only configuration-table rows are copied from the database.
+Raw logs, events, report history, archives, timestamp evidence, receiver queues,
+sessions, caches and earlier backup files are excluded. This is not an Ubuntu disk
+image and does not recover the boot layout or historical logs.
 
-## Yedeği oluşturma ve dışarıda saklama
+For a short explanation of the kit and its relationship to a selected backup, see
+[Recovery](../recovery/README.md). The supported automated restore is a **single-disk,
+paused rehearsal on a separate clean target**, not production activation or an
+in-place restore.
 
-1. Yönetici olarak **Ayarlar → Arşiv ve Yedekleme → FLS System Backup** düğmesine
-   basın. İş arka planda ilerler. Yalnız **Doğrulandı** durumundaki paketi kullanın.
-2. Yedek dosyasını, SHA-256 dosyasını ve doğrulama raporunu sistem dışında saklayın.
-   Paneldeki FTPS aktarımı, yapılandırılmış ve doğrulanmış hedefi kullanır.
-3. Şifreleme etkinse `.age` kopyasını ve onun doğrulama dosyalarını da saklayın.
-   `age` kurtarma özel anahtarını yedekten ayrı, güvenli bir yerde tutun. Bu anahtar
-   sunucudan kaldırıldıktan sonra yedek dosyası kayıp anahtarın yerine geçmez.
+## Create and keep a recovery set
 
-**Yedek bir sır kasasıdır.** İçinde FLS'nin imza/kasa özel anahtarları, TLS özel
-anahtarları, parola hash'leri ve veritabanı hesap bilgileri bulunur. `.tar.gz`
-sıkıştırmadır, şifreleme değildir. Şifreli bağlantı bilgileri de paketteki kasa
-anahtarıyla açılabilir. Dosyaları Git'e, herkese açık web dizinine veya bir hata
-bildirimine eklemeyin. FLS'nin paket içindeki anahtarları ile ayrı saklanan `age`
-kurtarma özel anahtarı farklıdır; dışarıya teslim edilen `age` özel anahtarı bu
-pakete eklenmez.
+1. Sign in as an administrator and choose **Settings → Archive and Backup → FLS
+   System Backup**. In the current Turkish panel these are **Ayarlar → Arşiv ve
+   Yedekleme → FLS System Backup**. Creation runs in the background. Use only a
+   backup marked **Verified / Doğrulandı**.
+2. Download the backup, its SHA-256 file and verification report. Keep them outside
+   the FLS server. The panel's FTPS option uses the configured, verified destination.
+3. Prepare the runtime described below, then use **Restore from backup / Yedekten
+   geri dön** for that selected backup. Save the resulting kit outside the server
+   too; do this while the source panel is still available.
+4. If encryption is enabled, also keep the `.age` copy and its verification files.
+   Keep the `age` recovery private key separately. A backup cannot replace a lost
+   recovery key after that key has been removed from the source.
 
-Doğrulama raporu; dosya hash'lerini, geçici ve ağ bağlantısı kapalı MariaDB'ye
-bağımsız geri yüklemeyi, yapılandırma satırlarının birebir korunmasını, diğer
-veri tablolarının boş kalmasını, SQL hesaplarını ve anahtar eşleşmelerini sınar.
-Bu kontrol, ayrı Ubuntu cihazında baştan sona kurtarma provasının yerine geçmez.
+**The system backup contains secrets.** It includes FLS signing and credential keys,
+TLS private keys, password hashes and database account information. `.tar.gz` is
+compression, not encryption. Encrypted connection credentials can be opened with
+the credential key inside the backup. Never upload the backup, keys, or private
+recovery metadata to GitHub, a public web directory, or an issue report. The FLS
+keys inside the backup are different from the separately retained `age` private
+key; that external recovery key is not added to the backup or kit.
 
-## Kurtarma kitini önceden hazırlama
+Check the downloaded backup against its saved checksum, using the actual filename:
 
-**Yedekten geri dön**, seçilen yedeğe bağlı ayrı bir başlangıç kiti indirir;
-kaynak sunucuda geri yükleme çalıştırmaz. Kit, yedek dosyasını veya `age` özel
-anahtarını içermez. Panelin bu kiti verebilmesi için çevrimdışı bağımlılık paketi
-önceden hazırlanmış olmalıdır. Normal kurulum bu büyük paketi kendiliğinden
-hazırlamaz; kit hazır değilse panel işlemi reddeder. Bu durum logsuz yedek
-oluşturmayı veya dosyasını indirmeyi engellemez.
+```sh
+sha256sum --check fls-system-YYYYMMDD-HHMMSSZ.tar.gz.sha256
+```
 
-İnternete erişebilen Community kaynak VM'de [paket hazırlama aracını](../tools/prepare-recovery-packages.py)
-ayrı bir dosya olarak çalıştırabilirsiniz. Bu araç kurulu FLS dosyalarını
-değiştirmez; gerekli paketleri özel bir çalışma dizinine indirir, yalnız yerel
-depo kullanan ve boş paket durumuyla çalışan APT simülasyonunda bağımlılıkların
-tamamlandığını doğrular, ardından kurulu runtime yayımlayıcısını çağırır.
-Kaynak sunucuya paket kurmaz veya servis başlatıp durdurmaz. Araç RC7 ve sonraki
-kurulum paketlerinde bulunur; eski RC6 için ayrı dosya olarak da çalıştırılabilir. İmzalı
-RC6 paketi bu aracı içermez ve geriye dönük değiştirilmemiştir.
+Keep the checksum and report from the trusted source download. A checksum obtained
+from an untrusted location is not proof of origin. The report verifies payload
+hashes, an independent restore into temporary network-isolated MariaDB, exact
+configuration rows, empty non-configuration tables, SQL accounts and key pairs.
+It does not replace an end-to-end restore on another Ubuntu machine.
 
-RC6 kabul denemesinde bu araçla 173 paket ve yaklaşık 85 MiB çevrimdışı runtime
-hazırlanması kullanıcı tarafından doğrulandı. Kaynakta kurulu paketler, uygulama
-dosyaları ve servisler değiştirilmedi. Bu paketle ayrı VirtualBox hedefindeki
-tek diskli kurtarma provası ve yeniden başlatma kontrolü tamamlandı. Bu kabul,
-prova arayüzündeki aşağıda açıklanan RC6 durum gösterimi sorununu kapsamaz.
+## What the kit is bound to
 
-Araç **kurulu Community 0.76.0 / şema 47** kaynağında çalışır. RC6'nın sabit
-envanter parmak izi desteği korunur. Yeni kurulumlarda root sahipli kurulum
-makbuzunun parmak izi gerçek kaynak envanteriyle eşleşmeli; envanterdeki bütün
-dosyaların içeriği ve izinleri doğrulanmalıdır. Çalıştırılan iki yardımcı ayrıca
-araçtaki bağımsız, sabit hash'lerle eşleşmelidir. Plan çıktısı
-`source_version` ve `source_inventory_sha256` alanlarıyla doğrulanan kaynağı
-gösterir; her yeni aday için gerçek VM kabulü ayrıca tamamlanmalıdır. Aracı
-**çalışan Community kaynak VM'de** çalıştırın. Yeni kurtarma hedefinde
-çalıştırılmaz; hedefte FLS kurulu bulunmamalıdır.
-RC7 ve sonraki kaynak VM'lerde kurulu aracı çalıştırın:
+The panel currently produces an eight-file kit. Its five Python files and offline
+Ubuntu 24.04 amd64 / PHP 8.3 runtime are reusable code and dependencies. Its
+`plan.json` binds the kit to the selected backup's filename, size and SHA-256,
+the source machine's hashed identity, the runtime hash, and any validated encrypted
+copy descriptors. Encrypted-copy metadata contains public recipient/key identifiers,
+not the recovery private key. `README.txt` also names the selected backup.
+
+The kit is **not pre-bound to one recovery VM or target disk UUID**. The same kit
+and matching backup may be used on another compatible, clean target; changing the
+target alone does not require a new kit. Each wizard session binds itself to the
+actual target identity and checks it throughout the operation. A different backup
+requires its own matching kit/plan. Do not edit hashes or machine identifiers to
+make a mismatched combination pass.
+
+The kit contains neither the backup nor the external recovery private key. There
+is currently **no standalone generic recovery kit download**. A GitHub source ZIP,
+source tarball or full Community installation release is not this recovery kit.
+A future split into a public common kit and a private plan is a design possibility,
+not the workflow shipped here.
+
+## Prepare the offline runtime on the source
+
+The normal installer does not automatically prepare this large runtime. If it is
+missing or invalid, the panel refuses to offer a ready kit. Backup creation and
+backup-file downloads remain available.
+
+On the **installed Community source**, with internet access, run:
 
 ```sh
 sudo python3 /var/www/fls/tools/prepare-recovery-packages.py --plan &&
 sudo python3 /var/www/fls/tools/prepare-recovery-packages.py --prepare
 ```
 
-RC6'da `prepare-recovery-packages.py` dosyasını kaynak VM'ye ayrı indirip çalıştırın:
+The plan is read-only. Preparation downloads authenticated packages into a new
+private working directory, checks the offline dependency closure with an empty
+APT package state, and publishes the runtime using the installed helper. It does
+not install or upgrade source-host packages, alter installed FLS files, or start
+or stop source services. Run it on the source, **not on the empty recovery target**.
+
+The tool requires Community 0.76.0 / schema 47. It checks the root-owned installation
+receipt against the complete installed file inventory, including file hashes and
+modes; its two imported helpers also have independent fixed hashes. The plan shows
+`source_version` and `source_inventory_sha256`. Do not bypass these checks for a
+modified installation. The tool is included from RC7 onward. Historical RC6 can
+use the separately obtained, trusted preparation script:
 
 ```sh
 sudo python3 prepare-recovery-packages.py --plan &&
 sudo python3 prepare-recovery-packages.py --prepare
 ```
 
-Ön kontrol indirme veya runtime yayımlaması yapmaz. İndirme veya bağımlılık
-doğrulaması başarısızsa runtime yayımlanmaz; sabit hata kodunu ve özel günlük
-yolunu saklayın. Başarılı hazırlıktan sonra kaynak panelde doğrulanmış yedeğin
-**Yedekten geri dön**
-işlemiyle başlangıç kitini indirin. Yedek, kit ve varsa ayrı `age` anahtarı
-kurtarma hedefinde birlikte kullanılacaktır.
+The signed RC6 release itself has not been changed. Preparation uses the source's
+existing Ubuntu package lists; it does not refresh them. If a download fails because
+old package URLs return HTTP 404, preserve the failed run and its private
+`guest-debs-download.log`, refresh stock Ubuntu metadata with `sudo apt-get update`,
+then run preparation again. This refresh does not itself install or upgrade
+packages. Other errors need their actual cause checked; do not remove hash,
+permission or dependency checks. Each attempt uses a fresh private work directory.
 
-Araç mevcut Ubuntu paket listelerini kullanır; bunları kendisi yenilemez.
-İndirme hatasının ayrıntıları, özel günlükle aynı çalışma dizinindeki
-`guest-debs-download.log` dosyasındadır. Eski paket sürümlerine ait adresler
-HTTP404 döndürüyorsa kaynak VM'de `sudo apt-get update` ile paket listelerini
-yenileyip aynı hazırlama komutunu tekrar çalıştırın. Bu işlem paket kurmaz veya
-yükseltmez; başarısız denemenin günlüklerini koruyun.
-
-Hazırlama aracı her denemede yeni, özel bir çalışma dizini kullanır. İndirme
-başlamadan oluşan bir araç hatasını düzeltmek için kaynak VM'yi yeniden kurmak
-gerekmez; güncellenmiş bağımsız araçla ön kontrol ve hazırlık tekrarlanabilir.
-
-Elle veya çevrimdışı hazırlık tercih ederseniz kaynakla uyumlu Ubuntu 24.04 amd64
-paketlerini, bütün gerekli `.deb` bağımlılıklarıyla birlikte güvenilir bir root
-dizininde toplayın. Paket listesini
-önce kurulu aracın salt okunur planından öğrenin:
+For controlled manual/offline preparation, inspect the required package list first:
 
 ```sh
 sudo python3 /var/www/fls/bin/prepare-recovery-runtime.py
 ```
 
-Eksiksiz ve doğrulanmış paket dizini hazır olduğunda, örnekteki dizin yerine kendi
-güvenilir dizininizi kullanarak yayımlayın:
+Collect compatible, authenticated Ubuntu 24.04 amd64 `.deb` files and **all** their
+clean-target dependencies in a trusted root-owned directory. Then publish with the
+actual directory in place of this example:
 
 ```sh
 sudo python3 /var/www/fls/bin/prepare-recovery-runtime.py \
   --publish --packages /root/fls-recovery-packages
 ```
 
-Araç hedefe işletim sistemi paketi kurmaz; verilen `.deb` dosyalarını ve `age`
-aracını denetleyip kurtarma kitine gereken paketi üretir. Yalnız üst düzey
-paketleri içeren bir dizin yeterli değildir: temiz hedefte gereken bağımlılıkların
-da bulunması gerekir. Şüpheli dosyaları kabul ettirmek için izin, hash veya
-kaynak denetimlerini kaldırmayın.
+This helper checks the supplied packages and `age` executable and builds the
+runtime; it does not install OS packages. Supplying only the top-level packages is
+insufficient. Runtime bytes can change between preparations, so keep the complete
+kit you downloaded with its matching plan rather than mixing runtime files from
+another generation. After successful preparation, download the selected backup's
+kit from the panel.
 
-## Ayrı ve boş Ubuntu üzerinde tek diskli prova
+## Prepare a separate clean target
 
-İlk desteklenen akış, **yalnız prova amacıyla ayrı bir Ubuntu 24.04 amd64
-cihazına** geri yüklemedir. [Kurulum kılavuzundaki](installation.md) disk kimliği
-koşulları geçerlidir: düz ext4 kök bölümü ve udev/sysfs üzerinden doğrulanabilen
-sabit disk kimliği gerekir. LVM/RAID kökü bu akışta desteklenmez. Hedefte FLS,
-uygulama veritabanı veya önceki yarım kurtarma durumu bulunmamalıdır. Hedefin
-boş alanı hem açılacak paket hem geri yükleme çalışması için yeterli olmalıdır;
-sihirbaz ayrıca alan denetimi yapar.
+Use Ubuntu Server 24.04 amd64 with a plain ext4 root partition and a unique,
+verifiable WWN, WWID or stable serial in udev/sysfs. LVM, RAID and encrypted root
+layouts are outside this automated profile. VirtualBox and ESXi targets must meet
+the same checks; ESXi is not required. See [installation](installation.md) for disk
+identity requirements.
 
-Hedefte Python 3, OpenSSL, systemd ve iproute2 araçları hazır olmalıdır. Minimal Ubuntu imajlarında kiti açmadan önce `sudo apt-get update` ve `sudo apt-get install -y python3 openssl systemd iproute2` ile temel araçları tamamlayın. Kitin çevrimdışı FLS paketleri başlangıç öncesi işletim sistemi araçlarının yerine geçmez.
+Use the tested 8 GiB RAM profile and sufficient CPU/disk space. The recovery engine
+requires at least 8 GiB free initially; the bootstrap also checks more than three
+times the backup size plus four times the runtime size plus 1 GiB. Expanded backup
+contents have an additional free-space check. The installer's 40 GiB free-space
+requirement is a different check, not a substitute for these recovery calculations.
 
-Kurtarma akışı ESXi gerektirmez; VirtualBox hedefi de aynı işletim sistemi,
-ext4 ve disk kimliği kontrollerinden geçmelidir. WWN bulunmadığında güvenilir
-seri numarası kullanılabilir. İlk alan kontrolü en az 8 GiB boşluk ister;
-başlangıç ayrıca yedeğin üç katı, runtime paketinin dört katı ve 1 GiB pay
-hesabını denetler. Açılmış yedek için ek alan kontrolü de vardır. Normal
-kurucunun 40 GiB boş alan koşulu bu kurtarma sınırının yerine geçmez. Küçük,
-logsuz bir yedek için 16 GiB boş alan uygun olabilir; gerçek kit boyutu ve
-hedef ön kontrolü sonucu belirler. VirtualBox'ta temiz Ubuntu kurulumu sonrası
-snapshot alın; kaynak FLS'ye ait IP adresini hedefe vermeyin veya FortiGate'ten
-hedefe log yönlendirmeyin.
+The target must have no FLS installation, existing MariaDB data directory,
+application database or previous partial recovery state. **Do not run the regular FLS installer first.** A cloned target
+needs its own OS machine identity; the source machine is rejected. Take a clean
+target snapshot before restoring. Avoid IP conflicts, keep the source protected,
+and do not redirect FortiGate logs to the rehearsal target.
 
-1. Yeni Ubuntu'yu kurun ve temiz snapshot alın. Hedefi kaynakla çakışmayan bir IP
-   adresinde ve yalıtılmış test ağında tutun. FortiGate'ten bu hedefe log yönlendirmeyin.
-   Boş hedefe önce normal FLS kurucusunu çalıştırmayın; kurtarma başlangıcı FLS'nin
-   kurulu olmadığı bir hedef ister.
-2. Kaynak panelde doğrulanmış yedeği seçip **Yedekten geri dön** ile kitini indirin.
-   Yedek ve gerekiyorsa `.age` anahtar dosyası elinizde, sistem dışında bulunmalıdır.
-   Kaynak sunucuya erişim kaybedilmeden önce kiti de dışarıda saklamak yararlıdır.
-3. Güvenilen kiti yeni hedefe kopyalayın. Aşağıdaki `KURTARMA-KITI.tar` yerine
-   indirdiğiniz kitin gerçek yolunu yazın. Komutlar yalnız **yeni hedefte** çalışır:
+Python 3, OpenSSL, systemd and iproute2 must already be available. On a minimal
+**new target only**, install the stock base-OS prerequisites before starting the kit:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y python3 openssl systemd iproute2
+```
+
+The bundled offline FLS dependencies do not replace these bootstrap prerequisites.
+
+## Run the rehearsal
+
+1. Copy the trusted matching kit to the new target. Keep the matching backup and,
+   if needed, the external `age` key accessible from the management computer.
+2. Replace `/path/to/SELECTED-KIT.tar` below with the actual kit path. Use a new
+   private directory; these commands run **only on the recovery target**:
 
    ```sh
    sudo -i
-   install -d -m 0700 /root/fls-recovery
-   tar -xf KURTARMA-KITI.tar -C /root/fls-recovery
-   cd /root/fls-recovery/fls-recovery
+   mkdir -m 0700 /root/fls-recovery-new
+   tar -xf /path/to/SELECTED-KIT.tar -C /root/fls-recovery-new
+   cd /root/fls-recovery-new/fls-recovery
    python3 start.py
    ```
 
-4. Konsol HTTPS adresini, sertifika SHA-256 parmak izini ve tek kullanımlık giriş
-   kodunu gösterir. Konsolu açık tutun. Yönetim cihazından hedefin `8444` portundaki
-   adrese bağlanın; sertifika parmak izini konsolla karşılaştırıp kodla giriş yapın.
-   Başlangıç oturumu en fazla sekiz saat geçerlidir. Kod veya özel anahtarı URL'ye,
-   komut satırına veya sohbet mesajına yazmayın.
-5. Seçilen `.tar.gz` veya kitin tanıdığı `.age` yedeğini yükleyin. Şifreli kopya
-   için dışarıda tuttuğunuz `age` anahtar dosyasını sihirbazda seçin. Anahtar hedef
-   sunucunun belleğinde kullanılır; kurtarma akışı onu dosyaya kaydetmez.
-6. **Yedeği doğrula ve önizle** adımında hedef kimliğini, sürümü ve kapsamı inceleyin.
-   Başlatmak için `TAMAM` yazıp **Prova geri yüklemesini başlat** düğmesine basın.
-   Aynı kaynağa geri yükleme reddedilir. Eski ağ, açılış, `fstab` ve HDD bağlantıları
-   yeni donanıma körlemesine uygulanmaz; tek disk kimliği hedefe göre hazırlanır.
-   `running · packages` aşaması paketler kurulurken birkaç dakika sürebilir.
-   Bu sırada yükleme ve başlatma düğmelerinin kapalı kalması normaldir;
-   **Durumu yeniden oku** ile ilerlemeyi kontrol edin.
-7. Başarılı sonuçtaki prova arayüzü bağlantısını açın. Bu ayrı HTTPS arayüzü
-   `8443` portundadır ve hedefe ait yeni sertifika kullanır. Yedekteki yönetici
-   hesabı ve kaynakta yedek alınırken geçerli olan parolayla giriş yapın;
-   kullanıcıları, cihazları, ayarları ve sürümü denetleyin. Log geçmişinin boş
-   olması beklenir. `8444` kurtarma sihirbazıdır; `8443` geri yüklenen FLS prova
-   arayüzüdür. Yeniden başlatma sonrası sihirbazın kapanması beklenir;
-   etkinleştirilen `fls-rehearsal-web` servisi prova arayüzünü sunmaya devam eder.
+3. Keep the console open. It prints an HTTPS address on port `8444`, a TLS SHA-256
+   fingerprint and a one-time login code. From the management computer, compare
+   the presented certificate fingerprint with that console before entering the
+   code. The session lasts at most eight hours; that is a session limit, not a kit
+   expiry or target-VM binding. Never put the code or private key in a URL, shell
+   argument or chat message.
+4. Upload the selected `.tar.gz` or a `.age` copy recognized by this kit. For an
+   encrypted copy, select the external `age` key file in the wizard. The recovery
+   flow uses it in target memory rather than saving it as a key file on disk.
+5. Choose **Validate backup and preview / Yedeği doğrula ve önizle**. Review the
+   target identity, version and scope. Enter the exact confirmation `TAMAM`, then
+   choose **Start rehearsal restore / Prova geri yüklemesini başlat**. The engine
+   validates archive paths, member inventories and hashes; old network, boot,
+   `fstab` and HDD mount settings are not blindly applied to the new hardware.
+6. Package installation can take several minutes in `running · packages`. Disabled
+   upload/apply controls are expected while a job is running. Use **Read status
+   again / Durumu yeniden oku** after a delayed response; do not submit another
+   apply, change its request identity, or terminate an operation merely because
+   the browser response is late.
+7. On success, open the separate HTTPS rehearsal application on port `8443`.
+   It uses a new target certificate. Sign in with an administrator from the backup
+   and the password that was valid when that backup was created. Check users,
+   device settings and version. Empty historical logs are expected.
+8. After checking the restored state, test a normal reboot of this target and
+   verify the same state and `8443` panel again. The temporary `8444` wizard stops
+   on reboot; the enabled `fls-rehearsal-web` service continues serving the paused
+   application. A manually powered-on VM is not by itself proof that an automatic
+   normal reboot completed.
 
-## Geri yükleme sonrasında kapalı kalan işler
+## Expected state and failure handling
 
-Prova arayüzü **bakım/duraklatılmış** durumda kalır. Log alıcısı ve normal veri
-üreten işçiler başlatılmaz; ücretli zaman damgalama, otomatik paketleme ve harici
-aktarım otomatik etkinleştirilmez. Eski güç komutları, çalışma kuyrukları ve tekrar
-önleme günlükleri yeniden yürütülmez; kurtarma için taze çalışma durumu kurulur.
-Kaynak sistem çalışırken kurtarılan kopyayı ikinci bir etkin FLS gibi kullanmayın.
-Üretime geçiş bu prova sihirbazının kapsamı dışındadır ve ayrıca planlanmalıdır.
+The rehearsal remains paused. The collector and normal data-producing workers
+remain masked/stopped; TCP 5514 must not accept logs. Paid timestamping, automatic
+packaging, external transfers, old power requests and pending operational jobs are
+not automatically activated. Fresh replay-protection state is created for the new
+target. Source configuration and keys are preserved, with the documented safe
+resets for disabled external work. Never treat the restored copy as a second
+active production FLS while the source is running. Production activation is a
+separate procedure outside this wizard.
 
-RC6 yedeğiyle yapılan gerçek provada, disk envanterini güncelleyen işçi de
-maskeli kaldığı için **Disk ve depolama** ekranı boş başlangıç kaydını
-`state_invalid` olarak gösterdi. Aynı hedefte depolama doğrulaması ve servis
-kontrolleri başarılıydı; bu arayüz hatası tek başına disk arızası anlamına gelmez.
-Eski arayüzdeki **Log alımını başlat** isteği de kuyruğa yazılabilse bile maskeli
-işçi tarafından uygulanmaz. Provanın log alımını kapalı tutması beklenir; bu
-düğmenin kullanılabilir görünmesi ve disk durumunun hata gibi sunulması RC6
-arayüzünün eksikliğidir.
+The supported rehearsal UI identifies disabled workers without pretending that a
+fresh disk-worker inventory exists. Intake, disk-management and power writes are
+blocked before they can queue jobs, with `recovery_rehearsal_read_only`. The engine
+creates a random temporary administrator only for its self-test and removes that
+account afterwards; the kit contains no shared bootstrap administrator password.
 
-Düzeltme, ayrı prova web sunucusunun verdiği güvenilir
-`FLS_RECOVERY_REHEARSAL` FastCGI işaretiyle prova bağlamını tanır. Disk ve log
-alımı durumları, güncel envanter doğrulanmış gibi gösterilmeden, işçilerin kapalı
-olduğunu açıklar. Log alımı, disk yönetimi ve güç işlemlerinin düğmeleri
-kapatılır; korunan işlem istekleri kuyruğa yazılmadan
-`recovery_rehearsal_read_only` koduyla reddedilir. Kurtarma denetimi, bu desteği
-içeren uygulamalarda yalnız HTTP başarısını değil bu prova durumunu da doğrular.
+If a restore fails, retain the fixed error code, phase and private evidence under
+`/var/lib/fls-recovery`. Do not publish that directory: it can contain credentials,
+backups and private traces. Do not clear markers, relax identity/hash checks, or
+replay an unknown/partial apply. Diagnose first; for a new attempt use the clean
+**target** snapshot and a corrected, matching kit. Preserve the source and old
+disks. Do not format them or change the live source to repair a rehearsal.
 
-Bu düzeltme RC7 ile imzalı sürüme alınmış ve 17 Kasım 2026'da yayımlanan
-`v0.76.0-rc.8` içinde de dağıtılmıştır. Mevcut RC6 kurulum paketi, alınmış
-yedek ve çalışan prova VM'si değiştirilmez. Eski yedek kendi
-uygulama dosyalarını geri yüklediğinden yeni kit kullanılması tek başına eski
-arayüzü güncellemez. Eski yedekle desteklenen kurtarma çalışabilir; geliştirme
-motorunun kontrol raporundaki `rehearsal_ui_supported: false`, yeni prova
-arayüzü sözleşmesinin o yedekte bulunmadığını belirtir. Düzeltilmiş arayüzün
-ayrı VM kabulü, bu desteği içeren yeni uygulamadan alınmış yeni yedekle
-henüz yapılmamıştır; imzalı yayımlanması bu kabulün yerine geçmez.
+## Accepted scope and earlier releases
 
-Hata halinde ekrandaki sabit hata kodunu ve aşamayı saklayın. Root'a özel çalışma
-kanıtları hedefte `/var/lib/fls-recovery` altındadır; içeriklerini gelişigüzel
-paylaşmayın. Başlamış veya yarım geri yüklemeyi zorlayarak yeniden oynatmayın.
-Sorun incelendikten sonra temiz snapshot'a dönüp düzeltilmiş kit ile yeniden
-başlayın. Eski diskleri formatlamak veya çalışan kaynağı değiştirmek gerekmez.
+The [publication record](publication-status.json) separates historical attempts
+from the final acceptance. A new backup and kit from signed RC10 completed an
+actual clean-target restore, verified the configuration with its safe reset rules
+and nine key files, kept five event/archive tables and raw/queue/archive-manifest
+paths empty, and
+passed the rehearsal UI checks, including six rejected write requests and temporary
+admin cleanup. A later separate normal reboot passed full state/UI equality with
+three rehearsal services active and zero failed units. The earlier first automatic
+return failure and subsequent manual cold-start recovery remain separate records;
+they were not relabelled as a successful normal reboot.
 
-## Paket ve kurulu kaynak sözleşmesi
+The stable 0.76.0 package was published after runtime file bytes and modes were
+verified equal to that tested RC10 candidate. This is an acceptance bridge through
+verified runtime equivalence, **not a claim that the final stable package itself
+was run again in a separate VM**. It does not establish production activation,
+restoration of the original two-disk layout, or arbitrary power-loss/media-corruption
+guarantees.
 
-Arşivin `backup/` dizininde şu temel kaynaklar bulunur:
+Historical RC6 backup creation, single-disk restore and post-reboot access also
+passed. Its backup omitted the physical depot mount unit, so it was not evidence
+for reconstructing that original hybrid layout. The supported single-disk engine
+creates a new target-bound `system-root` layout instead. RC6's older application
+also lacked the later rehearsal UI: disk state could show `state_invalid` and an
+intake control could appear usable while its worker remained masked. A new kit
+does not upgrade application files inside an old backup. For such a backup,
+`rehearsal_ui_supported: false` records the missing UI contract. The newer RC10
+backup/kit acceptance above covers the corrected UI; earlier signed packages and
+backups remain unchanged.
 
-| Kaynak | Amaç |
+## Archive and installed-source contract
+
+| Backup member | Purpose |
 | --- | --- |
-| `system.tar` | Uygulama, gerekli servis/config dosyaları ve anahtarlar |
-| `database.sql.gz` | Tablo yapıları ve özgün yapılandırma satırları |
-| `database-accounts.sql` | FLS SQL hesapları ve dar yetkileri |
-| `restore-safe.sql` | Yalnız yeni hedefe uygulanacak güvenli başlangıç durumu |
-| `MANIFEST.json` ve `inventory/` | Kapsam, hash'ler, hesap/dizin/paket envanterleri |
-| `RESTORE.md` | Bu kılavuzun yedekle birlikte saklanan kopyası |
+| `backup/system.tar` | Application, required service/configuration files and keys |
+| `backup/database.sql.gz` | Table schemas and original configuration rows |
+| `backup/database-accounts.sql` | FLS SQL accounts and their scoped grants |
+| `backup/restore-safe.sql` | Safe initial state for a new restored target only |
+| `backup/MANIFEST.json`, `backup/inventory/` | Scope, hashes, accounts, directories and package inventories |
+| `backup/RESTORE.md` | Guide retained with the backup |
 
-Geri yükleme motoru arşivin ve içeriğin hash'lerini bağımsız doğrular; arşivdeki
-rastgele betikleri doğrudan çalıştırmaz. `restore-safe.sql` çalışan kaynağa veya
-mevcut logları olan bir veritabanına uygulanmaz.
+Archive-supplied Python is data; it is not imported as the trusted recovery engine.
+Never apply `restore-safe.sql` to the live source or a database containing existing
+logs. Community does not require Git history: `deploy/release-files.json` lists the
+installed release's source hashes and modes, which the backup verifies. Missing,
+modified, unexpected or incorrectly permissioned source files can stop validation;
+bypassing the inventory is not a repair method.
 
-Community kurulumu Git geçmişi gerektirmez. Kurulu ağacın
-`deploy/release-files.json` dosyası, sürümün bütün kaynak dosyalarını SHA-256 ve
-izinleriyle listeler. Sistem yedeği bu manifesti ve dosyaları doğrular. Eksik veya
-elle değiştirilmiş kaynak, yanlış izinler ya da beklenmeyen dosyalar doğrulamayı
-durdurabilir; manifest denetimini atlamak bir onarım yöntemi değildir. Kurtarma
-kitinin başlangıç betiği ve motoru da root sahipliği ve dosya bütünlüğü kontrollerine
-tabidir.
-
-Günlük logsuz **DB dump**, tablo/ayar kurtarmasına yardımcı olur; yazılımı,
-SQL hesaplarının parolalarını ve dosya anahtarlarını tek başına içermez. Tam FLS
-kurtarma kopyasının yerine geçmez. Geçmiş log ve arşivlerin ayrı saklanması ile
-[ikinci disk taşıma akışı](storage-migration.md) ayrıca yönetilir.
+A daily log-free **DB dump** helps with table/configuration recovery but does not
+contain the full software, SQL-account passwords and file keys. It cannot replace
+this system recovery set. Historical log/archive retention and [second-disk
+migration](storage-migration.md) are managed separately.
