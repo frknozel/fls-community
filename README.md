@@ -6,7 +6,7 @@ Open source software for collecting, exploring, verifying and archiving FortiGat
 
 **[FLS Community 0.76.0](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) is the first stable Community release.** It supports a clean Ubuntu 24.04 amd64 installation. Existing FLS installations cannot be upgraded in place. The web interface currently uses Turkish labels; the guides explain the relevant controls in English.
 
-**0.76.1 publication preparation:** automatic recovery packages combine each new backup, its matching kit and verification files in one download. A local QA candidate passed fresh installation, real backup creation, recovery on a separate clean target without internet or the source server, and a normal reboot. Final signed-package runtime equivalence and publication remain pending; no 0.76.1 release is claimed published here. See the [acceptance scope](docs/installation.md).
+**[FLS Community 0.76.1 is published](https://github.com/frknozel/fls-community/releases/tag/v0.76.1).** Automatic recovery packages combine each new backup, its matching kit and verification files in one download. A local QA candidate passed fresh installation, real backup creation, recovery on a separate clean target without internet or the source server, and a normal reboot. The official release carries that acceptance through verified runtime-byte, mode and path equivalence; its final archive was not rerun on a VM. Anonymous downloads and the official signature were verified. See the [acceptance scope](docs/installation.md).
 
 ## Features
 
@@ -22,7 +22,7 @@ Timestamp provider accounts, credits and separately licensed client SDKs are not
 
 Use **Ubuntu 24.04 LTS amd64**, **8 GiB RAM**, at least **40 GiB free space** and a plain **ext4 system partition**. Do not select LVM or RAID when installing Ubuntu. The system disk must expose a unique, persistent serial number or WWID; installation stops when its identity cannot be verified. One disk is sufficient, and installation does not erase other disks. On VMware ESXi, enable `disk.EnableUUID=TRUE` while the VM is powered off. See the [installation guide](docs/installation.md) for the full profile and acceptance history.
 
-The commands below are pinned to the prepared `v0.76.1` release and require its published assets. Until publication, the [published 0.76.0 release](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) remains available. Install the download tools, then fetch the pinned installer:
+Install the download tools, then fetch the installer pinned to the published `v0.76.1` release:
 
 ```sh
 sudo apt-get update

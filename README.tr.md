@@ -6,7 +6,7 @@ FortiGate loglarını toplamak, incelemek, bütünlüğünü doğrulamak ve arş
 
 **[FLS Community 0.76.0](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) ilk kararlı Community sürümüdür.** Temiz Ubuntu 24.04 amd64 kurulumunu destekler. Mevcut FLS kurulumları yerinde güncellenemez. Web arayüzü şu anda Türkçe etiketler kullanır; İngilizce rehberler ilgili kontrolleri açıklar.
 
-**0.76.1 yayın hazırlığı:** otomatik kurtarma paketi her yeni yedeği, eşleşen kitini ve doğrulama dosyalarını tek indirmede birleştirir. Yerel QA adayı temiz kurulum, gerçek yedek oluşturma, internet ve kaynak sunucu olmadan ayrı temiz hedefte kurtarma ve normal reboot kabulünü geçti. Son imzalı paketin runtime eşitliği ve yayın hâlâ bekliyor; burada 0.76.1 yayımlandı iddiası yoktur. [Kabul kapsamına](docs/installation.tr.md) bakın.
+**[FLS Community 0.76.1 yayımlandı](https://github.com/frknozel/fls-community/releases/tag/v0.76.1).** Otomatik kurtarma paketi her yeni yedeği, eşleşen kitini ve doğrulama dosyalarını tek indirmede birleştirir. Yerel QA adayı temiz kurulum, gerçek yedek oluşturma, internet ve kaynak sunucu olmadan ayrı temiz hedefte kurtarma ve normal reboot kabulünü geçti. Resmî sürüm bu kabulü doğrulanmış runtime bayt/izin/yol eşitliğiyle taşır; son arşiv VM’de tekrar çalıştırılmadı. Anonim indirmeler ve resmî imza doğrulandı. [Kabul kapsamına](docs/installation.tr.md) bakın.
 
 ## Özellikler
 
@@ -22,7 +22,7 @@ Zaman damgası sağlayıcısının hesabı, kredileri ve ayrı dağıtım izni g
 
 **Ubuntu 24.04 LTS amd64**, **8 GiB RAM**, en az **40 GiB boş alan** ve düz **ext4 sistem bölümü** kullanın. Ubuntu kurulurken LVM ve RAID seçmeyin. Sistem diski benzersiz, kalıcı bir seri numarası veya WWID sunmalıdır; kimliği doğrulanamıyorsa kurulum durur. Bir disk yeterlidir; kurulum diğer diskleri silmez. VMware ESXi için VM kapalıyken `disk.EnableUUID=TRUE` ayarını etkinleştirin. Tam destek profili ve kabul geçmişi için [kurulum rehberine](docs/installation.tr.md) bakın.
 
-Aşağıdaki komutlar hazırlanan `v0.76.1` sürümüne sabitlidir ve yayımlanmış dosyalarını gerektirir. Yayın tamamlanana kadar [yayımlanmış 0.76.0 sürümü](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) kullanılabilir. Önce indirme araçlarını yükleyin, ardından sabit sürüm kurucusunu indirin:
+Önce indirme araçlarını yükleyin, ardından yayımlanmış `v0.76.1` sürümüne sabitlenmiş kurucuyu indirin:
 
 ```sh
 sudo apt-get update

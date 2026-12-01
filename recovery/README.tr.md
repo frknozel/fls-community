@@ -7,7 +7,7 @@ kitini içermez.
 
 ## Her yeni sistem yedeği için tek paket
 
-0.76.1 aşağıdaki otomatik paket akışını ekler. Yerel QA adayı, kaynak erişilemez durumdayken gerçek çevrimdışı temiz hedef kurtarmasını ve normal reboot kabulünü geçti. Son sürüm paketi eşitliği ve yayın hâlâ bekliyor; [kabul kapsamına](../docs/installation.tr.md) bakın.
+0.76.1 aşağıdaki otomatik paket akışını ekler. Yerel QA adayı, kaynak erişilemez durumdayken gerçek çevrimdışı temiz hedef kurtarmasını ve normal reboot kabulünü geçti. Resmî 0.76.1 sürümü yayımlandı. Yayından önce runtime bayt/izin/yol eşitliği, yayın sonrasında imzalı dosyaların anonim geri okuması doğrulandı. Son arşiv VM’de tekrar çalıştırılmadı; [kabul kapsamına](../docs/installation.tr.md) bakın.
 
 Otomatik paket akışı her yeni sistem yedeği için
 `fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz` oluşturur. İçinde doğrulanmış yedek,
