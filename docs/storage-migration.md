@@ -1,26 +1,32 @@
-# Disk rolleri ve ikinci diske geçiş
+# Disk roles and migration to a second disk
 
-| Düzen | Sistem diskinde | Ayrı depo diskinde |
+**English** | [Türkçe](storage-migration.tr.md)
+
+| Layout | On the system disk | On the separate depot disk |
 | --- | --- | --- |
-| Tek disk (`system-root`) | Ubuntu, FLS, MariaDB/indeksler, geçici dayanıklı kuyruk ve tüm log/yedekler | Henüz yok |
-| İki disk (`hybrid`) | Ubuntu, FLS, MariaDB/indeksler ve 10 GB sınırlı dayanıklı kuyruk | Ham kayıt, arşiv, metrik, logsuz yedek ve günlük DB dump |
-| Üç disk | Aynı sistem ve ana depo | Üçüncü disk yalnız ana deponun saatlik rsync kopyası |
+| One disk (`system-root`) | Ubuntu, FLS, MariaDB/indexes, temporary durable queue and all logs/backups | None yet |
+| Two disks (`hybrid`) | Ubuntu, FLS, MariaDB/indexes and a durable queue limited to 10 GB | Raw records, archives, metrics, log-free backups and daily DB dumps |
+| Three disks | The same system and primary depot | The third disk is only an hourly rsync copy of the primary depot |
 
-RC6'nın ayrı ESXi / Ubuntu test VM'sinde 200 GiB sistem diskinden 100 GiB ikinci diske panel üzerinden geçişi 16 Kasım 2026'da tamamlandı. Taşıma sonrası panelden yeniden başlatmada FLS açıldı ve loglar kendiliğinden gelmeye devam etti. Alıcının `syslog:adm` hesabıyla salt okunur depolama denetimi geçti; ayrı ext4 depo, altı log/yedek bağlantısı ve sistem diskinde kalan kuyruk doğrulandı. Beş temel servis çalışıyor ve başarısız birim yok. Sayfa yenilemelerinde açık ayrıntı ve kaydırma konumunun korunduğu da kullanıcı tarafından doğrulandı. Tüm logların eksiksizliği ve disk eksikken koruma kabulü henüz tamamlanmadı. İlk denemeyi snapshot'lı VM'de yapın.
+## Current acceptance and its limits
 
-Uygulamanın veri kökü `/srv/fls-server`, ayrı depo diskinin bağlama noktası `/srv/fls-storage` olarak sabittir. MariaDB `/srv/fls-server/database/mysql`, geçici kuyruk `/srv/fls-server/queue` altında sistem diskinde kalır. `/opt/fortigate` collector çalışma zamanı ve `/etc/fortigate` collector yapılandırması için korunur.
+Stable Community `v0.76.0` carries the unchanged, tested RC9 collector/intake/storage runtime. On the RC9 VM, the same 192 records retained exact raw/index content, all checked fields, event IDs and byte offsets after migration and depot repairs, with no missing or duplicate records. Managed depot stop/repair, a quiesced ext4 superblock read-only startup/repair test, and cold boot with the physical depot absent followed by reattachment/repair passed. The installed collector also passed 23 isolated transient-fault cases with no skips. The exact stable archive was not rerun on a VM: acceptance is carried through verified runtime-byte/mode equivalence. See [publication status](publication-status.json) and the [installation acceptance scope](installation.md).
 
-## Panelde ikinci disk
+These are controlled fault/repair observations, not a guarantee for arbitrary crashes, power loss or corrupted media. The read-only test checked the real ext4 superblock while writers were quiesced; a service namespace's per-mount read-only view alone is not equivalent. The physical-absence test was separate from a normal service/mount stop. Test your own installation in a snapshotted VM before depending on this layout. Third-disk disconnection/hourly mirroring and restoring the original two-disk layout into production are separate acceptance tasks.
 
-**Yönetici → Ayarlar → Disk ve depolama** ekranı disk kimliklerini, rolleri ve dizinleri gösterir. Tek diskli kurulumda uygun ek disk için **hazırla ve kayıtları taşı** işlemi sunulur. Herhangi bir ek disk kendiliğinden seçilmez veya silinmez.
+The logical data root is fixed at `/srv/fls-server`, with the separate depot mounted at `/srv/fls-storage`. MariaDB stays at `/srv/fls-server/database/mysql` and the temporary queue at `/srv/fls-server/queue` on the system disk. `/opt/fortigate` and `/etc/fortigate` remain the collector runtime and configuration locations.
 
-Önizlemede model, seri/WWID, tam kapasite ve **diskin bütün içeriğinin kalıcı silineceği** gösterilir. İşlemi başlatmak için büyük harfle tam `TAMAM` yazılır. Sunucu ayrıca rol, CSRF, zaman aşımı ve disk envanterine bağlı imzalı token'ı kontrol eder. Kimliği değişmiş, sistem diski olan, kullanılan, salt okunur, çıkarılabilir veya yeterli kapasitesi bulunmayan hedefler reddedilir. Hedefin sistem diski kadar büyük olması gerekmez; mevcut taşınacak veri ve boşluk payı sığmalıdır.
+## Add the second disk in the panel
 
-RC6, deponun `FLS-Logs` ve `FLS-Backups` üst dizinlerini root sahipliğinde `0711` ile oluşturur; servisler gerekli alt dizinlerin kimliğini kontrol edebilir. Özel yedek/DB dump alt dizinlerinin izinleri ve kopyalanan dosyaların ACL'leri genişletilmez. Bağlantılar hazırlandıktan sonra depolama kontrolü alıcının `syslog` hesabıyla da geçmeden servisler açılmaz.
+In the current Turkish UI, open **Yönetici → Ayarlar → Disk ve depolama** (Administrator → Settings → Disk and storage). It shows disk identities, roles and paths. On a one-disk installation, an eligible extra disk offers **hazırla ve kayıtları taşı** (prepare and move records). No extra disk is selected or erased automatically.
 
-İşçi yeni hedefi GPT üzerinde tek ext4 bölüm olarak hazırlar. Kayıt alımını ve ilgili yazıcı servis/zamanlayıcılarını durdurur; panel, MariaDB ve iş takibi çalışır kalır. Durdurma engeli yeniden başlatmada da korunur. ACL, xattr, hardlink, sahiplik ve dosya içeriği karşılaştırıldıktan sonra geçiş yapılır. Kaynak log inode/checkpoint eşlemesi aynı olayların yeniden indekslenmesini önlemek için uyarlanır; olay kimlikleri ve byte offset'leri korunur.
+The preview shows the model, serial/WWID, complete capacity and that **all contents of the selected disk will be permanently erased**. Enter the exact uppercase confirmation `TAMAM`. The server also verifies the role, CSRF, expiry and an inventory-bound signed token. A changed identity, the system disk, an in-use/read-only/removable device or insufficient capacity is rejected. The target need not be as large as the system disk; it must fit the data being moved plus the required free-space allowance.
 
-| Mantıksal yol | Depoda karşılığı |
+The depot's root-owned `FLS-Logs` and `FLS-Backups` parents use mode `0711`, allowing services to verify required descendants. Private backup/DB-dump permissions and copied-file ACLs are not widened. Writers do not resume until the receiver's `syslog` account also passes the storage guard.
+
+The worker creates GPT with one ext4 partition. It pauses intake and the relevant writer services/timers; the panel, MariaDB and job tracking remain available. The pause survives reboot. Migration switches paths only after comparing ACLs, xattrs, hardlinks, ownership and file contents. Source inode/checkpoint mappings are adjusted to prevent reindexing the same events; event IDs and byte offsets are preserved.
+
+| Logical path | Depot path |
 | --- | --- |
 | `/srv/fls-server/raw` | `/srv/fls-storage/FLS-Logs/raw` |
 | `/srv/fls-server/archive` | `/srv/fls-storage/FLS-Logs/archive` |
@@ -29,16 +35,20 @@ RC6, deponun `FLS-Logs` ve `FLS-Backups` üst dizinlerini root sahipliğinde `07
 | `/var/lib/fls-recovery-download` | `/srv/fls-storage/FLS-Backups/published` |
 | `/srv/fls-server/db-dumps` | `/srv/fls-storage/DB-Dump` |
 
-Kalıcı bind mount'lar uygulamanın kullandığı yolları korur. UUID ile fiziksel kimlik birlikte doğrulanır; depo yoksa SSD'deki boş dizine sessiz yazım yapılmaz. Eski SSD verileri bind mount altında korunur, **otomatik silinmez**. Bu sürümde eski kopyanın alanını boşaltmak ayrı doğrulama ve bakım gerektirir.
+Persistent bind mounts retain the application's paths. Both the filesystem UUID and physical identity are verified; an absent depot must not silently redirect writes into empty SSD directories. The old SSD data remains beneath the bind mounts and **is not deleted automatically**. Reclaiming that old copy's space needs separate verification and maintenance.
 
-Ayarlar sayfasındaki otomatik yenileme açık ayrıntı bölümlerini ve kaydırma konumunu korur; disk işi bağımsız olarak izlenir.
+Automatic settings refreshes retain open details and scroll position while the disk job is polled independently.
 
-Hata veya güç kesintisinde root günlüğü `/var/lib/fls-disks/primary-migration.json` hangi adımların başladığını/tamamlandığını, son komutun sabit işlem/birim adını ve çıkış durumunu tutar; komut çıktısı veya gizli argümanlar rapora eklenmez; log alımı durdurulmuş kalır. İşlem otomatik biçimlendirme, inode güncelleme veya geri alma tekrarı yapmaz. Hedefte yeni yazım başladıysa eski veriye körlemesine geri dönülmez. Prova sırasında hata kanıtlarını saklayıp snapshot'a dönün; üretimde elle uzlaştırma gerekir.
+After an error or power interruption, the root journal `/var/lib/fls-disks/primary-migration.json` records started/completed steps, the fixed operation/unit name and exit status. Command output and secret arguments are not put in that report; intake remains paused. The worker does not automatically repeat formatting, inode changes or rollback. Once the target may have received new writes, do not blindly switch back to old data. Preserve evidence and restore a consistent snapshot during rehearsal; production requires manual reconciliation.
 
-## Üçüncü disk
+## Third disk
 
-Ana depodan küçük olmayan uygun üçüncü disk aynı açık silme onayıyla tek ext4 bölüm hazırlanır. Başka role atanamaz. Saatlik rsync değişmeyen dosyaları yeniden yazmaz; günlük kapsam ve önceki günün kapanış eşitlemesi kullanılır. Kaynak silmeleri eşlemeye yansıyabilir; rsync geçmişe dönüş sağlayan yedek değildir. FTPS kopyası ve logsuz sistem yedeği ayrı işlevlerdir. Fiziksel disk kabulü, bağlantı kesilmesi ve saatlik eşleme kullanıcı VM testinde ayrıca sınanmalıdır.
+An eligible third disk at least as large as the primary depot is prepared as one ext4 partition with the same explicit erase confirmation. It cannot take another role. Hourly rsync avoids rewriting unchanged files and uses the current day's scope plus a final previous-day sync. Source deletions may propagate: rsync is not a versioned backup. FTPS copies and log-free system backups are separate functions. Physical-device, disconnection and hourly-copy acceptance must be tested separately on your VM.
 
-`bin/storage_migration_plan.py` eski schema 1 JSON sözleşmesini çevrimdışı değerlendiren ayrı geliştirme aracıdır; gerçek disk yönetiminin yerine kullanılmaz. Yeni kurulum ve panel işçisi schema 2'nin doğrulanmış WWN/WWID/seri kimliklerini kullanır. Düz ext4 dışındaki LVM/RAID hedefler desteklenmez.
+`bin/storage_migration_plan.py` is a separate development tool for evaluating the old schema-1 JSON contract offline, not an alternative to real disk management. New installations and the panel worker use schema 2 with verified WWN/WWID/serial identities. LVM/RAID and non-plain-ext4 targets are unsupported.
 
-RC5 kullanıcı denemesinde kopyalama ve bağlantılar tamamlanmış, servisleri açma aşamasında üst dizin izinleri nedeniyle durulmuştur. `new_writes_possible=true` olan bu durumda hedefte yeni veri oluşmuş olabilir. Eski sistem diski kopyasına dönmeyin, aynı taşıma isteğini yeniden yürütmeyin veya koruma işaretlerini elle kaldırmayın. Kabul denemesini RC6 ile tekrarlamak için iki diskin birlikte temiz olduğu snapshot düzenini kullanın ve temiz Ubuntu üzerine kurun. Yalnız kurulu RC5 snapshot’ına dönmek, RC6 kurucusunu çalıştırmak için yeterli değildir.
+## Historical RC5/RC6 observations
+
+On 16 November 2026, the RC6 ESXi/Ubuntu test VM migrated from a 200 GiB system disk to a 100 GiB depot through the panel. Intake resumed after a panel reboot. The receiver-account guard verified the ext4 depot, six log/backup binds and SSD queue; five core services were running with no failed unit. The user also confirmed stable open details and scroll position. Complete-record and absent-depot acceptance were still pending **at that time**; the later RC9 results above completed the stated controlled scope.
+
+RC5 had stopped after copying/mounting because parent permissions prevented service startup. With `new_writes_possible=true`, new target data may already exist. Do not return to the old system-disk copy, replay the migration request or remove its protection markers. When repeating candidate acceptance, restore both disks to a consistent clean snapshot and install on clean Ubuntu; an installed RC5 snapshot is not a fresh installer target. See the [backup/recovery boundary](system-backup-restore.md).

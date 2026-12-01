@@ -1,9 +1,13 @@
-# Katkı
+# Contributing
 
-Küçük ve incelenebilir değişiklikler için issue veya pull request açabilirsiniz. Yeni davranışı, kullanılan sentetik verileri ve çalıştırdığınız kontrolleri belirtin. Gerçek kayıt ve erişim bilgisi eklemeyin.
+**English** | [Türkçe](CONTRIBUTING.tr.md)
 
-Katkılar Apache-2.0 lisansı kapsamında kabul edilir. Ayrı lisanslı bir bileşen eklerken kaynağını ve mevcut bildirimlerini koruyun; sağlayıcı SDK'sı veya ticari dosya eklemeden önce dağıtım koşullarını netleştirin.
+Open an issue or pull request for a small, reviewable change. Describe the new behavior, the synthetic data used and the checks you ran. Do not include real logs or access credentials. See the [development guide](docs/development.md) for verification and build commands; report vulnerabilities through the [security reporting process](SECURITY.md).
 
-Kurulum, depolama ve ayrıcalıklı işçiler için yalnız başarı yolunu test etmek yeterli değildir. Kimlik değişmesi, yetki kaybı, yarım işlem ve tekrar çağrı koşullarını da doğrulayın. Testler varsayılan olarak gerçek disk, servis, veritabanı veya dış servise erişmemelidir. Ayrı hedefte çalışan kabul testlerini açıkça işaretleyin.
+Contributions are accepted under Apache-2.0. When adding a component with a separate license, preserve its source attribution and existing notices. Clarify redistribution terms before adding a provider SDK or commercial files.
 
-Public kaynaklar bağımsız Git geçmişine sahiptir. Ortak çekirdekteki değişiklikler public tarafta incelenebilir farklar halinde uygulanır; private geliştirme geçmişi veya kurulum yedeği birleştirilmez. Public katkıların sonraki dışa aktarımlarda kaybolmaması için dosya bazında üç yönlü fark kontrolü kullanılır.
+Installation, storage operations and privileged workers need more than success-path tests. Cover changed identities, lost permissions, interrupted operations and repeated calls. Tests must not access real disks, services, databases or external services by default. Clearly mark acceptance tests that run on a separate target.
+
+The public source repository has an independent Git history. Shared core changes are applied as reviewable public diffs; private development history and installation backups are not merged. File-by-file three-way comparisons preserve public contributions during later exports.
+
+English is the primary documentation language. Keep the corresponding `.tr.md` document in step when changing behavior, commands or support limits. Commands, paths and CLI flags must have the same meaning in both versions. Start from the [documentation index](README.md#documentation-and-contributing).

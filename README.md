@@ -1,22 +1,26 @@
 # FLS Community — FortiGate Log Sniffer
 
-FortiGate loglarını toplamak, incelemek, bütünlüğünü doğrulamak ve arşivlemek için açık kaynak yazılım. FLS kaynakları **Apache-2.0** lisanslıdır; Community sürümünde süreli kullanım veya ücretli özellik kilidi yoktur.
+**English** | [Türkçe](README.tr.md)
 
-**FLS Community 0.76.0 ilk kararlı Community sürümüdür.** Kurtarma ön kontrolü aynı kernel bölümünü gösteren farklı blok aygıtı adlarını kabul eder; UUID bağlantısının root sahipliği, gerçek blok aygıtı, düz ext4 bölüm ve kalıcı fiziksel kimlik koşulları korunur. Desteklenen profil temiz Ubuntu 24.04 amd64 kurulumudur; yerinde güncelleme desteği yoktur.
+Open source software for collecting, exploring, verifying and archiving FortiGate logs. FLS application code is licensed under **Apache-2.0**. The Community edition has no time limit or paid feature locks.
 
-Kurtarma provası panelindeki yanlış disk hatası ve uygulanmayacak log alımı düğmeleri önceki sürümlerde düzeltilmiştir. Prova paneli otomatik işlerin kapalı olduğunu açıklar; ilgili API isteklerini kuyruğa yazmadan reddeder. Yeni sistem yedekleri, varsa ayrı fiziksel depo mount tanımını da kapsar. Gerçek depo dosya sistemi salt okunur olduğunda depolama ön denetimi bunu reddeder.
+**[FLS Community 0.76.0](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) is the first stable Community release.** It supports a clean Ubuntu 24.04 amd64 installation. Existing FLS installations cannot be upgraded in place. The web interface currently uses Turkish labels; the guides explain the relevant controls in English.
 
-RC6'da ayrı Ubuntu VM üzerinde temiz kurulum, gerçek FortiGate log alımı, ikinci diske taşıma, yeniden başlatma sonrası alım ve logsuz yedek oluşturma doğrulandı. Bu yedek ayrı Ubuntu VM'ye tek diskte geri yüklendi; hesaplar ve ayarlar korundu, geçmiş loglar boş kaldı ve yeniden başlatmada prova paneli açıldı. Bu sonuçlar RC6'ya aittir. RC9 ile gerçek FortiGate alımı, 192 tam raw/indeks kaydının taşıma ve kontrollü depo onarımı sonrasında eksiksiz/tekrarsız kalması, 23 collector hata senaryosu, yönetilen depo durdurma, gerçek salt okunur ext4 ve fiziksel depo yokluğu cold boot/onarım doğrulandı. Bu kanıtlar değişmeyen RC9 collector ve ilgili alım/depo koduna aittir; kararlı paketin yeni VM koşuları diye sunulmaz.
+## Features
 
-İmzalı RC10 adayıyla temiz kurulum, alım duraklatılmışken normal reboot, ilk admin parola değişimi/giriş ve yeni logsuz yedeğin üç authenticated indirmesi doğrulandı. Bu yedeğe bağlı gerçek kit ayrı temiz Ubuntu hedefinde tek diskli prova açtı; yapılandırma ve anahtarlar korundu, geçmiş loglar boş, dış işler maskeli kaldı. Normal reboot sonrasında aynı durum, üç prova servisi ve salt okunur 8443 paneli yeniden doğrulandı. Kararlı paket bu sınanan uygulama/native kodunu değiştirmeyen sürüm metadata yeniden paketlemesidir. [Kabul adımları ve kapsam](docs/installation.md).
+- Device and VDOM log explorer with filters, record inspection and CSV export.
+- Traffic, security, mail and VPN views, plus policy and profile change history.
+- Ed25519 archive integrity chains, optional timestamping and FTPS transfer.
+- Administrator-only system backups without historical logs, daily database dumps, capacity monitoring and maintenance.
+- Migration from one disk to a separate storage disk through the panel, with optional hourly rsync to a third disk. See [storage migration](docs/storage-migration.md).
 
-RC8'de kuyruğun kendi dosyasına yazma `ENOSPC` hatasında kayıt kaybı yeniden üretildi. RC9 adayı bu hata için yeni collector düzeltmesini içerir; kabul kapsamı geçici hata, onarım ve kontrollü yeniden başlatmadır. Hata sürerken durdurma tamamlanmayabilir; önce depolama onarılır. TCP gönderiminin tamamlanması kalıcı teslim onayı değildir. Süreç çökmesi, güç kesintisi veya keyfi disk bozulması altında her kaydın tam bir kez teslimi garanti edilmez.
+Timestamp provider accounts, credits and separately licensed client SDKs are not included. The free software license does not cover those external costs. FLS alone is not a certificate of legal compliance.
 
-## Kurulum
+## Supported installation
 
-Ubuntu **24.04 LTS amd64**, **8 GiB RAM**, en az **40 GiB boş alan**, düz **ext4 sistem bölümü** gerekir. Ubuntu kurulurken LVM ve RAID seçmeyin. VM diskine benzersiz, kalıcı bir seri numarası/WWID atayın; kimliği doğrulanamayan disklerde kurulum durur. Bir disk yeterlidir; diğer diskler kurulum sırasında silinmez. VMware ESXi için VM kapalıyken `disk.EnableUUID=TRUE` ayarını etkinleştirin; [ayrıntılar](docs/installation.md).
+Use **Ubuntu 24.04 LTS amd64**, **8 GiB RAM**, at least **40 GiB free space** and a plain **ext4 system partition**. Do not select LVM or RAID when installing Ubuntu. The system disk must expose a unique, persistent serial number or WWID; installation stops when its identity cannot be verified. One disk is sufficient, and installation does not erase other disks. On VMware ESXi, enable `disk.EnableUUID=TRUE` while the VM is powered off. See the [installation guide](docs/installation.md) for the full profile and acceptance history.
 
-Önce temel indirme araçlarını yükleyin, sonra sabit sürümün kurucusunu indirin:
+Install the download tools, then fetch the installer pinned to the stable release:
 
 ```sh
 sudo apt-get update
@@ -27,40 +31,41 @@ curl --fail --show-error --location --proto '=https' \
 sudo bash fls-install.sh --check
 ```
 
-Ön kontrol başarılıysa kurulumu açıkça başlatın:
+When the preflight check succeeds, start installation explicitly:
 
 ```sh
 sudo bash fls-install.sh --apply
 ```
 
-`--check` paket veya servis kurmaz; engel varsa `blockers`, `probe_errors` ve açıklama verir. Ön kontrol engelinde `--apply` de `installation_started:false` ve `retry:fix_preflight_and_retry` döndürür; yalnız bu nedenle snapshot'a dönmek gerekmez.
+`--check` does not install packages or services. It reports `blockers` and `probe_errors` when the target is unsuitable. `--apply` also stops before installation if preflight fails. Optional `--bind-ip`, `--hostname` and `--management-network` settings are described in the guide.
 
-Kurucu paket imzasını ve dosya karmalarını doğrular; Ubuntu'nun PHP 8.3/MariaDB 10.11 paketlerini, FLS'yi, servis hesaplarını, veritabanını ve yerel HTTPS sertifikasını hazırlar. Ağ/DNS ayarlarını değiştirmez. Gerekirse `--bind-ip`, `--hostname`, `--management-network` verilebilir. Mevcut FLS veya veritabanı bulunan makine reddedilir. Tamamlandığında ilk yönetici parolasını okuyun:
+The installer verifies the package signature and file hashes, then prepares the stock Ubuntu PHP 8.3 and MariaDB 10.11 packages, FLS, service accounts, database and local HTTPS certificate. It does not change network or DNS settings. A target with an existing FLS installation or database is rejected. Read the initial administrator password locally:
 
 ```sh
 sudo cat /etc/fls/bootstrap-credentials.txt
 ```
 
-Panelde ilk girişte parola değiştirilir. Log alımı başlangıçta kapalıdır. Önce yeniden başlatma ve kapalı durumun korunduğunu sınayın; ardından **ilk kaynak iznini uygulamadan önce** Log sunucusu → Log alımı bölümünden başlatıp **Çalışıyor** durumunu bekleyin. FortiGate cihazı Hazırlık / devre dışı durumunda eklenebilir; ilk syslog denemesi için API anahtarı gerekmez. Gönderici izni ile kullanıcının cihazı görüntüleme erişimi ayrı tanımlanır. Cihazın **Etkin** seçeneği API sorgulamasını açar ve etkin API anahtarı ister; **Hazırlık** durumunda syslog kayıtları incelenebilir. FortiGate hedefini tanımlamak ve kullanıcıya görüntüleme izni vermek, FLS alıcısına gönderici izni vermez: **Kaynağı kaydet ve sunucuya uygula** adımını da tamamlayın. Harici aktarım ve ücretli zaman damgası işleri kendiliğinden açılmaz.
+Change the password at first login. Log intake starts paused. Follow the [first boot and acceptance steps](docs/installation.md), then the [FortiGate setup guide](docs/fortigate-setup.md). Sender admission, user access to a device and the device's optional API access are separate controls. A syslog test does not require a FortiGate API key. External transfers and paid timestamp jobs do not start automatically.
 
-Kurulumdan sonra [FortiGate bağlantı rehberini](docs/fortigate-setup.md) izleyin: boş syslog hedefini bulma, mevcut hedefleri koruyan TCP 5514 komutları, FLS kaynak/kullanıcı izinleri, ilk kaydı doğrulama ve isteğe bağlı salt okunur API hesabı adım adım anlatılır. Çoklu VDOM kapsamını kontrol edin; `root` adı tek başına VDOM modunu göstermez. Mevcut üretim API hesabını test kurulumu için yeniden kullanmayın. [VM kabul sırası](docs/installation.md#ilk-açılış-ve-kabul-sırası).
+The data root is `/srv/fls-server`; a separate storage disk uses `/srv/fls-storage`. A source checkout does not contain the compiled release components. In a source checkout, `bash install.sh --plan` provides a read-only preflight; `--apply` uses the signed release package.
 
-Veri kökü `/srv/fls-server`, ayrı depo diskinin bağlama noktası `/srv/fls-storage` olarak kullanılır. Önceki bir RC denemesinden RC9'a geçerken temiz Ubuntu snapshot'ına dönüp yeniden kurun; kurucu mevcut kurulumu yerinde güncellemez.
+## Backup and recovery
 
-Kaynak checkout'u tek başına kurulum paketi değildir; derlenmiş bileşenleri içermez. Kaynak dizinindeki `bash install.sh --plan` salt okunur ön kontrol verir. `--apply` imzalı sürüm paketini kullanır.
+A system backup preserves application configuration, accounts and application signing/TLS keys, but excludes historical logs, queue contents and archive history. It is not a disk image. Keep the external `age` recovery private key separately; it is not included in the backup or kit. The application generates a recovery kit for a **specific backup**, combining that backup's plan with shared recovery code and the prepared runtime. A matching kit and backup can be reused on another compatible clean target. There is currently no generic recovery kit download ready for every backup.
 
-## Özellikler
+See the [recovery overview](recovery/README.md) and [backup and restore guide](docs/system-backup-restore.md). Restoration opens an isolated rehearsal with external jobs disabled and a read-only HTTPS panel on port 8443; restoring a backup does not automatically enable production log intake.
 
-- Cihaz/VDOM kapsamında log gezgini, filtreler, kayıt incelemesi ve CSV dışa aktarma.
-- Trafik, güvenlik, posta, VPN ve policy/profil değişiklik geçmişi.
-- Ed25519 arşiv bütünlük zinciri, isteğe bağlı zaman damgası ve FTPS aktarımı.
-- Yöneticiye özel logsuz sistem yedeği, günlük DB dump, kapasite takibi ve bakım.
-- Tek diskten ikinci depo diskine panel üzerinden geçiş; isteğe bağlı üçüncü diske saatlik rsync. [Depolama](docs/storage-migration.md).
+Collector failure acceptance covers controlled transient storage faults, repair and graceful recovery. A stop may wait while a storage fault persists. Completion of a TCP send is not a durable delivery acknowledgement. There is no universal exactly-once guarantee for process crashes, power loss or arbitrary disk corruption. The [installation guide](docs/installation.md) records the tested versions and limits.
 
-Sağlayıcı hesabı, kredileri ve dağıtım izni ayrıca gereken istemci SDK'sı bu depoda bulunmaz. Ücretsiz yazılım lisansı bu dış maliyetleri karşılamaz. FLS tek başına hukuki uygunluk belgesi değildir.
+## Documentation and contributing
 
-## Geliştirme ve lisans
+- [Installation and acceptance](docs/installation.md)
+- [FortiGate setup](docs/fortigate-setup.md)
+- [Storage migration](docs/storage-migration.md)
+- [Backup and restore](docs/system-backup-restore.md)
+- [Development and verification](docs/development.md), [contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md)
+- [Publication status](docs/publication-status.json)
 
-[Katkı rehberi](CONTRIBUTING.md), [kontroller ve derleme](docs/development.md), [yayın durumu](docs/publication-status.json), [güvenlik](SECURITY.md).
+## License and distribution
 
-Kaynak deposunda kurulum sırları, gerçek kayıtlar, SQL dump'ları, özel anahtarlar veya kurum içi Git geçmişi bulunmaz. İmzalı sürüm arşivi ve `release.json` GitHub Releases üzerinden dağıtılır. Collector'ın tam karşılık gelen kaynak arşivi aynı sürüme eklenir. FLS [Apache-2.0](LICENSE), üçüncü taraf bileşenler kendi lisansları kapsamındadır; [NOTICE](NOTICE) ve `third_party/` dosyalarına bakın. Proje resmî bir Fortinet ürünü değildir.
+FLS uses the [Apache-2.0 license](LICENSE). Third-party components retain their own licenses; see [NOTICE](NOTICE) and `third_party/`. Signed release archives, `release.json` and the collector's corresponding source archive are distributed through GitHub Releases. The source repository excludes installation secrets, real logs, SQL dumps and private keys. This is not an official Fortinet product.
