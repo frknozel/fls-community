@@ -68,6 +68,8 @@ class ReleaseBuilderFixtures(unittest.TestCase):
             'VERSION': b'0.76.0\n',
             'bin/fls-install.py': b'# fixture installer\n',
             'bin/system-backup.py': (TREE / 'bin/system-backup.py').read_bytes(),
+            'bin/fls_recovery_package.py': (ROOT / 'bin/fls_recovery_package.py').read_bytes(),
+            'bin/ensure-recovery-runtime.py': (ROOT / 'bin/ensure-recovery-runtime.py').read_bytes(),
             'docs/system-backup-restore.md': (TREE / 'docs/system-backup-restore.md').read_bytes(),
             'deploy/installer-components.json': json.dumps(manifest).encode(),
             'tools/build-components.py': b'# fixture build script\n',
@@ -131,18 +133,22 @@ class ReleaseBuilderFixtures(unittest.TestCase):
                          and isinstance(node.right, ast.Constant) and isinstance(node.right.value, str)
                          and node.right.value.startswith('docs/')}
         self.assertTrue(required_docs, 'Backup builder must declare its bundled recovery guide')
-        self.assertTrue(required_docs.issubset(release.REQUIRED_RUNTIME_RESOURCES))
+        package_imports = {node.module for node in ast.walk(module)
+                           if isinstance(node, ast.ImportFrom) and node.module == 'fls_recovery_package'}
+        self.assertEqual(package_imports, {'fls_recovery_package'})
+        required = required_docs | {'bin/fls_recovery_package.py', 'bin/ensure-recovery-runtime.py'}
+        self.assertTrue(required.issubset(release.REQUIRED_RUNTIME_RESOURCES))
         outer = self.build()
         tree = self.destination / 'fls-community'
         inner = json.loads((tree / 'deploy/release-files.json').read_text())
         rows = {row['path']: row for row in inner['files']}
         with tarfile.open(self.destination / outer['filename']) as archive:
-            for relative in required_docs:
+            for relative in required:
                 self.assertIn(relative, rows)
                 member = archive.getmember('fls-community/' + relative)
                 data = archive.extractfile(member).read()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), rows[relative]['sha256'])
-                self.assertEqual(data, (TREE / relative).read_bytes())
+                self.assertEqual(data, self.files[relative])
                 self.assertTrue(data.strip())
 
     def test_missing_or_unlisted_runtime_guide_never_signs_or_creates_release(self):
@@ -163,6 +169,18 @@ class ReleaseBuilderFixtures(unittest.TestCase):
                 finally:
                     self.baseline.write_bytes(original)
                     (self.source / guide).write_bytes(data)
+
+    def test_unlisted_automatic_runtime_helper_refuses_before_copy_output_or_signing(self):
+        helper = 'bin/ensure-recovery-runtime.py'
+        baseline = json.loads(self.baseline.read_text())
+        baseline['files'] = [row for row in baseline['files'] if row['path'] != helper]
+        self.baseline.write_text(json.dumps(baseline))
+        self.assertTrue((self.source / helper).is_file())
+        with patch.object(release.shutil, 'copyfile', side_effect=AssertionError('copy before required resources')):
+            with self.assertRaisesRegex(ValueError, 'required_runtime_resource_not_listed'):
+                self.build()
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(self.sign_calls, [])
 
     def test_release_inventory_is_accepted_by_actual_git_free_backup_reader(self):
         self.build()

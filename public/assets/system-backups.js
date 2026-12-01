@@ -20,6 +20,15 @@
  const canCreate = () => fresh() && snapshot.worker.available === true && !writing && !unresolved && !busyJob() && snapshot.encryption?.status !== 'error';
  const selectedTarget = () => snapshot?.destinations.find(target => String(target.id) === String(snapshot.settings.destination_id));
  const targetReady = target => !!target && Number(target.enabled) === 1 && target.check_status === 'ok' && Number(target.checked_revision) === Number(target.revision);
+ const packageState = backup => backup.recovery_package || {status: 'legacy', required: false};
+ const packageAvailable = backup => ['legacy', 'ready'].includes(packageState(backup).status);
+ function validPackage(backup) {
+  const value = backup.recovery_package;
+  if (value === undefined) return true; // Older server responses retain their legacy workflow.
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !['legacy', 'ready', 'unavailable'].includes(value.status)) return false;
+  if (value.status !== 'ready') return value.status === 'legacy' ? value.required === false : value.required === null;
+  return value.required === true && value.filename === backup.filename.replace(/\.tar\.gz$/, '.recovery.tar.gz') && positiveId(value.bytes) && /^[a-f0-9]{64}$/.test(value.sha256 || '') && Array.isArray(value.encrypted_copies);
+ }
  function displayTime(value) {
   if (typeof value !== 'string' || !value) return '—';
   const date = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value.replace(' ', 'T') + 'Z');
@@ -39,7 +48,7 @@
   return value && typeof value === 'object' && !Array.isArray(value) && value.settings &&
    positiveId(value.settings.revision) && typeof value.settings.db_dump_directory === 'string' && typeof value.settings.system_backup_directory === 'string' &&
    Array.isArray(value.destinations) && value.destinations.every(target => positiveId(target.id) && positiveId(target.revision) && typeof target.name === 'string' && typeof target.remote_path === 'string' && target.protocol === 'ftps') &&
-   Array.isArray(value.backups) && value.backups.every(backup => positiveId(backup.id) && typeof backup.filename === 'string' && ['ready', 'missing'].includes(backup.status)) &&
+   Array.isArray(value.backups) && value.backups.every(backup => positiveId(backup.id) && typeof backup.filename === 'string' && ['ready', 'missing'].includes(backup.status) && validPackage(backup)) &&
    Array.isArray(value.jobs) && value.jobs.every(job => positiveId(job.id) && ['create', 'upload'].includes(job.action) && Object.hasOwn(jobNames, job.status) && typeof job.request_key === 'string') &&
    (value.active_job === null || (value.active_job && positiveId(value.active_job.id) && ['create', 'upload'].includes(value.active_job.action) && Object.hasOwn(jobNames, value.active_job.status))) &&
    value.worker && typeof value.worker.available === 'boolean' && typeof value.db_dump_schedule_enabled === 'boolean';
@@ -53,7 +62,7 @@
   if (value && ['create', 'upload'].includes(value.action) && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.request_key) && (value.action === 'create' || [value.backup_id, value.settings_revision, value.destination_id, value.destination_revision].every(positiveId))) unresolved = value;
  } catch (_) { /* Corrupt storage cannot initiate a backup or transfer. */ }
 
- root.innerHTML = `<section class="panel system-backups-panel" aria-labelledby="system-backups-title"><div class="panel-heading"><div><h2 id="system-backups-title">FLS sistem yedeği</h2><p>Uygulama, kullanıcılar, bağlantılar ve ayarlar için kurtarma kopyası.</p></div><button type="button" class="button primary" id="system-backup-create" disabled>FLS System Backup</button></div><div class="system-backups-body"><p class="system-backups-intro">Log kayıtlarını içermeyen sistem yedeğini oluşturun, doğrulanmış dosyayı indirin veya seçtiğiniz FTPS hedefine aktarın. Kullanıcı hesapları, veritabanı yapısı ve yapılandırma korunur.</p><p class="system-backups-private">Yedek özel anahtarları ve bağlantı bilgilerini içerir. Dosyayı yalnız yetkili kişilerin erişebileceği bir yerde saklayın.</p><div id="system-backup-encryption" class="info-strip"></div><div class="system-backups-toolbar"><button type="button" class="button" id="system-backups-refresh">Listeyi yenile</button><span id="system-backups-status" role="status" aria-live="polite">Yedek bilgileri yükleniyor…</span></div><p id="system-backups-error" class="system-backups-error" role="alert" hidden></p><p id="system-backups-notice" class="system-backups-notice" role="status" hidden></p><button type="button" id="system-backups-replay" class="button" hidden>Aynı isteği yeniden gönder</button><div id="system-backup-catalog" class="system-backup-catalog"></div><form id="system-backup-path-form" class="system-backup-path-settings"><h3>Yedekleme dizinleri</h3><p>Klasörler, seçilen FTPS hedefinin ana dizini altında kullanılır. Sistem yedeğinin aktarımı düğmeyle başlatılır; günlük DB dump görevi kaydedilen hedef ve DB Dump dizinini kullanır.</p><div class="system-backup-fields"><label class="system-backup-field target" for="system-backup-target">Sistem yedeği ve günlük DB dump için FTPS hedefi<select id="system-backup-target" name="destination_id"><option value="">Hedef seçilmedi</option></select></label><label class="system-backup-field" for="system-backup-db-directory">DB Dump dizini<input id="system-backup-db-directory" name="db_dump_directory" value="DB-Dump" maxlength="400" required autocomplete="off"><small>Hedefteki konum: <strong id="system-backup-db-preview"></strong></small></label><label class="system-backup-field" for="system-backup-directory">FLS System Yedeği Dizini<input id="system-backup-directory" name="system_backup_directory" value="FLS-Backups" maxlength="400" required autocomplete="off"><small>Hedefteki konum: <strong id="system-backup-preview"></strong></small></label></div><p id="db-dump-schedule">Günlük DB dump durumu yükleniyor…</p><p id="db-dump-last-result"></p><div class="system-backup-path-actions"><button type="button" class="button" id="system-backup-path-reset" disabled>Kaydedilene dön</button><button type="submit" class="button primary" id="system-backup-path-save" disabled>Dizin ayarlarını kaydet</button></div></form><small class="system-backup-checked" id="system-backups-checked"></small></div></section>`;
+ root.innerHTML = `<section class="panel system-backups-panel" aria-labelledby="system-backups-title"><div class="panel-heading"><div><h2 id="system-backups-title">FLS sistem yedeği</h2><p>Uygulama, kullanıcılar, bağlantılar ve ayarlar için kurtarma kopyası.</p></div><button type="button" class="button primary" id="system-backup-create" disabled>FLS System Backup</button></div><div class="system-backups-body"><p class="system-backups-intro">Log kayıtlarını içermeyen sistem yedeğini başlangıç kiti ve doğrulama dosyalarıyla tek kurtarma paketi olarak indirin veya seçtiğiniz FTPS hedefine aktarın. Kullanıcı hesapları, veritabanı yapısı ve yapılandırma korunur.</p><p class="system-backups-private">Yedek özel anahtarları ve bağlantı bilgilerini içerir. Dosyayı yalnız yetkili kişilerin erişebileceği bir yerde saklayın.</p><div id="system-backup-encryption" class="info-strip"></div><div class="system-backups-toolbar"><button type="button" class="button" id="system-backups-refresh">Listeyi yenile</button><span id="system-backups-status" role="status" aria-live="polite">Yedek bilgileri yükleniyor…</span></div><p id="system-backups-error" class="system-backups-error" role="alert" hidden></p><p id="system-backups-notice" class="system-backups-notice" role="status" hidden></p><button type="button" id="system-backups-replay" class="button" hidden>Aynı isteği yeniden gönder</button><div id="system-backup-catalog" class="system-backup-catalog"></div><form id="system-backup-path-form" class="system-backup-path-settings"><h3>Yedekleme dizinleri</h3><p>Klasörler, seçilen FTPS hedefinin ana dizini altında kullanılır. Sistem yedeğinin aktarımı düğmeyle başlatılır; günlük DB dump görevi kaydedilen hedef ve DB Dump dizinini kullanır.</p><div class="system-backup-fields"><label class="system-backup-field target" for="system-backup-target">Sistem yedeği ve günlük DB dump için FTPS hedefi<select id="system-backup-target" name="destination_id"><option value="">Hedef seçilmedi</option></select></label><label class="system-backup-field" for="system-backup-db-directory">DB Dump dizini<input id="system-backup-db-directory" name="db_dump_directory" value="DB-Dump" maxlength="400" required autocomplete="off"><small>Hedefteki konum: <strong id="system-backup-db-preview"></strong></small></label><label class="system-backup-field" for="system-backup-directory">FLS System Yedeği Dizini<input id="system-backup-directory" name="system_backup_directory" value="FLS-Backups" maxlength="400" required autocomplete="off"><small>Hedefteki konum: <strong id="system-backup-preview"></strong></small></label></div><p id="db-dump-schedule">Günlük DB dump durumu yükleniyor…</p><p id="db-dump-last-result"></p><div class="system-backup-path-actions"><button type="button" class="button" id="system-backup-path-reset" disabled>Kaydedilene dön</button><button type="submit" class="button primary" id="system-backup-path-save" disabled>Dizin ayarlarını kaydet</button></div></form><small class="system-backup-checked" id="system-backups-checked"></small></div></section>`;
  const find = id => root.querySelector('#' + id);
  const fields = {destination_id: find('system-backup-target'), db_dump_directory: find('system-backup-db-directory'), system_backup_directory: find('system-backup-directory')};
  function draftFrom(settings) { return {revision: settings.revision, destination_id: settings.destination_id === null ? '' : String(settings.destination_id), db_dump_directory: settings.db_dump_directory, system_backup_directory: settings.system_backup_directory}; }
@@ -63,7 +72,7 @@
   if (!fresh() || backup.status !== 'ready' || !backup.verified_at || !/^[a-f0-9]{64}$/.test(backup.sha256 || '') || typeof value !== 'string') return `<a aria-disabled="true">${label}</a>`;
   let url;
   try { url = new URL(value, location.origin); } catch (_) { return `<a aria-disabled="true">${label}</a>`; }
-  const encrypted = ['encrypted', 'encrypted_sha256', 'encryption_report'].includes(part);
+  const encrypted = ['encrypted', 'encrypted_sha256', 'encryption_report', 'recovery_encrypted', 'recovery_encrypted_sha256', 'recovery_encryption_report'].includes(part);
   const allowed = encrypted ? ['route', 'id', 'part', 'key_id'] : ['route', 'id', 'part'];
   const keys = [...url.searchParams.keys()];
   if (url.origin !== location.origin || url.username || url.password || url.hash || url.pathname !== '/api.php' || url.searchParams.get('route') !== 'system_backup_file' || url.searchParams.get('id') !== String(backup.id) || (url.searchParams.get('part') || 'archive') !== part || keys.some(key => !allowed.includes(key)) || keys.length !== new Set(keys).size || (encrypted && (!/^[a-f0-9]{32}$/.test(backup.key_id || '') || url.searchParams.get('key_id') !== backup.key_id))) return `<a aria-disabled="true">${label}</a>`;
@@ -71,13 +80,25 @@
  }
  function transferFilename(backup) {
   const key = snapshot?.encryption?.active?.key_id;
-  return snapshot?.encryption?.status === 'active' && /^[a-f0-9]{32}$/.test(key || '') ? backup.filename + '.' + key + '.age' : backup.filename;
+  const filename = packageState(backup).status === 'ready' ? backup.recovery_package.filename : backup.filename;
+  return snapshot?.encryption?.status === 'active' && /^[a-f0-9]{32}$/.test(key || '') ? filename + '.' + key + '.age' : filename;
+ }
+ function packageLinks(backup) {
+  const value = packageState(backup);
+  if (value.status === 'legacy') return '<p>Eski biçim yedek: aşağıdaki dosyaları ve bu yedeğe ait ayrı başlangıç kitini birlikte saklayın.</p>';
+  if (value.status !== 'ready') return '<p role="alert">Kurtarma paketi kullanılamıyor. Doğrulanmış yedek korunur; eksik paket yerine yalnız yedek dosyasına otomatik dönülmez.</p>';
+  if (snapshot.encryption?.status === 'error') return '<p role="alert">Şifreleme durumu doğrulanamadığı için kurtarma paketi indirmesi kapalı.</p>';
+  const encrypted = snapshot.encryption?.status === 'active';
+  const copy = encrypted ? value.encrypted_copies.find(item => item.key_id === snapshot.encryption.active?.key_id) : value;
+  if (!copy) return '<p role="alert">Şifreli kurtarma paketi henüz hazır değil. Şifresiz indirmeye otomatik dönülmez.</p>';
+  const source = {...backup, ...copy}, prefix = encrypted ? 'recovery_encrypted' : 'recovery';
+  return '<div class="system-backup-artifacts system-backup-package"><strong>Tam kurtarma paketi</strong>' + fileLink(source, 'download_url', prefix, encrypted ? 'Şifreli kurtarma paketini indir' : 'Kurtarma paketini indir') + fileLink(source, 'checksum_url', prefix + '_sha256', 'Paket SHA-256') + fileLink(source, 'report_url', encrypted ? 'recovery_encryption_report' : 'recovery_report', encrypted ? 'Paket şifreleme bilgisi' : 'Paket doğrulama raporu') + '</div><p>Yedek, başlangıç kiti ve doğrulama dosyaları tek pakettedir. Harici kurtarma özel anahtarını ayrıca saklayın.</p>';
  }
  function encryptionPanel() {
   const value = snapshot?.encryption;
   if (!value || value.status === 'disabled') return '<p><strong>FLS sistem yedeği şifrelemesi etkin değil.</strong> Mevcut yerel dosyalar ve FTPS aktarımı önceki biçimi kullanır.</p>';
   if (value.status === 'error') return '<p role="alert"><strong>FLS sistem yedeği şifreleme durumu doğrulanamadı.</strong> Yeni yedek ve aktarım işlemlerinden önce yapılandırma kontrol edilmeli. Şifresiz aktarıma otomatik dönüş yapılmaz.</p>';
-  let html = value.status === 'active' ? '<p><strong>FLS sistem yedeği şifrelemesi etkin.</strong> Yeni sistem yedeklerine ayrı .age kopyası eklenir; FTPS aktarımında bu şifreli kopya kullanılır. Şifresiz yerel dosyalar korunur.<br>Kurtarma anahtarı kimliği: <code>' + esc(value.active?.key_id) + '</code></p>' : '';
+  let html = value.status === 'active' ? '<p><strong>FLS sistem yedeği şifrelemesi etkin.</strong> Yeni yedeklerde tam kurtarma paketinin .age kopyası indirme ve FTPS aktarımı için kullanılır; eski yedeklerin şifreli kopyaları korunur. Şifresiz yerel dosyalar silinmez.<br>Kurtarma anahtarı kimliği: <code>' + esc(value.active?.key_id) + '</code></p>' : '';
   const pending = value.pending;
   if (pending && /^[a-f0-9]{32}$/.test(pending.key_id || '')) {
    let href = '';
@@ -100,11 +121,13 @@
   if (!backups.length) return '<p class="system-backup-empty">Henüz kaydedilmiş bir FLS sistem yedeği yok. “FLS System Backup” ile ilk yedeği oluşturabilirsiniz.</p>';
   return backups.map(backup => {
    const verified = backup.status === 'ready' && !!backup.verified_at && /^[a-f0-9]{64}$/.test(backup.sha256 || '');
-   const disabled = !canCreate() || !verified || dirty || !targetReady(target);
+   const disabled = !canCreate() || !verified || !packageAvailable(backup) || dirty || !targetReady(target);
    const lastJob = snapshot.jobs.find(job => job.action === 'upload' && job.backup_id === backup.id);
    const copies = Array.isArray(backup.encrypted_copies) ? backup.encrypted_copies : [];
    const encryptedLinks = copies.map(copy => { const encrypted = {...backup, ...copy}; return '<div class="system-backup-artifacts"><span>Şifreli kopya · <code>' + esc(copy.key_id) + '</code></span>' + fileLink(encrypted, 'download_url', 'encrypted', 'Şifreli yedeği indir') + fileLink(encrypted, 'checksum_url', 'encrypted_sha256', 'Şifreli SHA-256') + fileLink(encrypted, 'report_url', 'encryption_report', 'Şifreleme bilgisi') + '</div>'; }).join('');
-   return `<article class="system-backup-item" data-system-backup-id="${backup.id}"><div class="system-backup-title"><div><h3>${esc(backup.filename)}</h3><small>${esc(displayTime(backup.created_at))}${backup.created_by ? ' · ' + esc(backup.created_by) : ''}</small></div><span class="tag ${verified ? 'pass' : 'failed'}">${verified ? 'Doğrulandı' : 'Dosya kullanılamıyor'}</span></div><div class="system-backup-facts"><span>Boyut: <strong>${esc(size(backup.bytes))}</strong></span><span>Doğrulama: <strong>${esc(displayTime(backup.verified_at))}</strong></span>${lastJob ? `<span>Aktarım: <strong>${esc(jobNames[lastJob.status])}</strong></span>` : ''}</div><div class="system-backup-artifacts">${fileLink(backup, 'download_url', 'archive', 'Yedeği indir')}${fileLink(backup, 'checksum_url', 'sha256', 'SHA-256 özeti')}${fileLink(backup, 'report_url', 'report', 'Doğrulama raporu')}</div>${encryptedLinks}<div class="system-backup-recovery"><button type="button" class="button" data-system-backup-recovery="${backup.id}" ${!fresh() || !verified ? 'disabled' : ''}>Yedekten geri dön</button></div><div class="system-backup-upload"><div><p>${esc(uploadText(backup, target))}</p>${backup.last_upload?.status === 'succeeded' && target ? `<p>Yeni aktarım hedefi: ${esc(target.name)} · ${esc(remoteDirectory(target, snapshot.settings.system_backup_directory) + transferFilename(backup))}</p>` : ''}</div><button type="button" class="button" data-system-backup-upload="${backup.id}" ${disabled ? 'disabled' : ''}>FTPS’ye aktar</button></div></article>`;
+   const legacy = packageState(backup).status === 'legacy';
+   const display = packageState(backup).status === 'ready' ? backup.recovery_package : backup;
+   return `<article class="system-backup-item" data-system-backup-id="${backup.id}"><div class="system-backup-title"><div><h3>${esc(display.filename)}</h3><small>${esc(displayTime(backup.created_at))}${backup.created_by ? ' · ' + esc(backup.created_by) : ''}</small></div><span class="tag ${verified && packageAvailable(backup) ? 'pass' : 'failed'}">${!verified ? 'Dosya kullanılamıyor' : legacy ? 'Doğrulandı' : packageAvailable(backup) ? 'Kurtarma paketi hazır' : 'Paket kullanılamıyor'}</span></div><div class="system-backup-facts"><span>Boyut: <strong>${esc(size(display.bytes))}</strong></span><span>Doğrulama: <strong>${esc(displayTime(backup.verified_at))}</strong></span>${lastJob ? `<span>Aktarım: <strong>${esc(jobNames[lastJob.status])}</strong></span>` : ''}</div>${packageLinks(backup)}<details class="system-backup-compatibility" ${legacy ? 'open' : ''}><summary>Uyumluluk: yalnız yedek dosyaları</summary><p><code>${esc(backup.filename)}</code> · ${esc(size(backup.bytes))}</p><div class="system-backup-artifacts">${fileLink(backup, 'download_url', 'archive', 'Yedeği indir')}${fileLink(backup, 'checksum_url', 'sha256', 'SHA-256 özeti')}${fileLink(backup, 'report_url', 'report', 'Doğrulama raporu')}</div>${encryptedLinks}</details>${legacy ? `<div class="system-backup-recovery"><button type="button" class="button" data-system-backup-recovery="${backup.id}" ${!fresh() || !verified ? 'disabled' : ''}>Yedekten geri dön</button></div>` : ''}<div class="system-backup-upload"><div><p>${esc(uploadText(backup, target))}</p>${backup.last_upload?.status === 'succeeded' && target ? `<p>Yeni aktarım hedefi: ${esc(target.name)} · ${esc(remoteDirectory(target, snapshot.settings.system_backup_directory) + transferFilename(backup))}</p>` : ''}</div><button type="button" class="button" data-system-backup-upload="${backup.id}" ${disabled ? 'disabled' : ''}>FTPS’ye aktar</button></div></article>`;
   }).join('');
  }
  function render() {
@@ -142,7 +165,7 @@
  }
  function recoveryAllowed() {
   const backup = snapshot?.backups.find(value => value.id === recoverySelection?.id);
-  return !!active() && fresh() && backup?.status === 'ready' && !!backup.verified_at && /^[a-f0-9]{64}$/.test(backup.sha256 || '') && backup.sha256 === recoverySelection?.sha256;
+  return !!active() && fresh() && backup?.status === 'ready' && packageState(backup).status === 'legacy' && !!backup.verified_at && /^[a-f0-9]{64}$/.test(backup.sha256 || '') && backup.sha256 === recoverySelection?.sha256;
  }
  function updateRecoveryDialog() {
   if (!recoveryDialog?.open) return;
@@ -256,7 +279,7 @@
     descriptor = {action, request_key: crypto.randomUUID()};
     if (action === 'upload') {
      const backup = snapshot.backups.find(backup => backup.id === backupId), target = selectedTarget();
-     if (dirty || !backup || backup.status !== 'ready' || !backup.verified_at || !targetReady(target)) return;
+     if (dirty || !backup || backup.status !== 'ready' || !backup.verified_at || !packageAvailable(backup) || !targetReady(target)) return;
      Object.assign(descriptor, {backup_id: backupId, settings_revision: snapshot.settings.revision, destination_id: target.id, destination_revision: target.revision});
     }
    }

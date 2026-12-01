@@ -23,7 +23,7 @@ sys.dont_write_bytecode = True
 APP = Path('/var/www/fls')
 STATE = Path('/etc/fls/release-state.json')
 DESTINATION = Path('/var/lib/fls-recovery-download/recovery-runtime')
-VERSION = '0.76.0'
+VERSION = '0.76.1'
 RELEASE_SHA256 = 'cceede063de131053e064b4ebe2315f7b2c516212b492659715a239c626a11ed'
 # RC6 predates this bundled tool. Keep its independently pinned standalone
 # profile; newer installations bind the complete inventory to the root-owned

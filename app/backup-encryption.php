@@ -39,18 +39,21 @@ function backup_encryption_state(): array {
  }catch(Throwable $error){$out['status']='error';$out['error_code']='encryption_state_invalid';}
  return $out;
 }
-function backup_encryption_companion(array $backup,string $key): array {
+function backup_encryption_companion(array $backup,string $key,bool $recovery=false): array {
  if(!backup_encryption_key_id($key)||!is_string($backup['filename']??null)||!preg_match('/^fls-system-\d{8}-\d{6}Z\.tar\.gz$/D',$backup['filename']))throw new RecoveryDownloadError(422);
+ if($recovery){$backup=system_backups_recovery_descriptor($backup);if($backup===null)throw new RecoveryDownloadError(404);}
  recovery_download_directory(SYSTEM_BACKUPS_DIRECTORY);$name=$backup['filename'].'.'.$key.'.age';$value=backup_encryption_json(SYSTEM_BACKUPS_DIRECTORY.'/'.$name.'.encryption.json');
  if(($value['schema']??null)!=='fls-backup-age-v1'||($value['algorithm']??null)!=='age-x25519'||($value['backup_id']??null)!==(int)$backup['id']||($value['source_filename']??null)!==$backup['filename']||($value['source_sha256']??null)!==$backup['sha256']||($value['source_bytes']??null)!==(int)$backup['bytes']||($value['filename']??null)!==$name||($value['key_id']??null)!==$key||!backup_encryption_recipient($value['recipient']??null)||substr(hash('sha256',$value['recipient']),0,32)!==$key||($value['custody_confirmed']??null)!==true||!is_int($value['bytes']??null)||$value['bytes']<1||!is_string($value['sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$value['sha256']))throw new RecoveryDownloadError(409);
  $stream=recovery_download_open(SYSTEM_BACKUPS_DIRECTORY.'/'.$name,backup_encryption_group(),$value['bytes'],$value['bytes']);fclose($stream);
  return $value;
 }
-function backup_encryption_companions(array $backup): array {
- $out=[];foreach(array_slice(glob(SYSTEM_BACKUPS_DIRECTORY.'/'.$backup['filename'].'.*.age.encryption.json')?:[],0,32) as $path){
-  $key=substr(basename($path),strlen($backup['filename'])+1,32);try{$value=backup_encryption_companion($backup,$key);}catch(Throwable $error){continue;}
+function backup_encryption_companions(array $backup,bool $recovery=false): array {
+ $source=$recovery?system_backups_recovery_descriptor($backup):$backup;if($source===null)return [];
+ $out=[];foreach(array_slice(glob(SYSTEM_BACKUPS_DIRECTORY.'/'.$source['filename'].'.*.age.encryption.json')?:[],0,32) as $path){
+  $key=substr(basename($path),strlen($source['filename'])+1,32);try{$value=backup_encryption_companion($backup,$key,$recovery);}catch(Throwable $error){continue;}
   $url='/api.php?route=system_backup_file&id='.$backup['id'].'&key_id='.$key;
-  $out[]=['key_id'=>$key,'filename'=>$value['filename'],'bytes'=>$value['bytes'],'sha256'=>$value['sha256'],'created_at'=>$value['created_at']??null,'download_url'=>$url.'&part=encrypted','checksum_url'=>$url.'&part=encrypted_sha256','report_url'=>$url.'&part=encryption_report'];
+  $prefix=$recovery?'recovery_':'';
+  $out[]=['key_id'=>$key,'filename'=>$value['filename'],'bytes'=>$value['bytes'],'sha256'=>$value['sha256'],'created_at'=>$value['created_at']??null,'download_url'=>$url.'&part='.$prefix.'encrypted','checksum_url'=>$url.'&part='.$prefix.'encrypted_sha256','report_url'=>$url.'&part='.$prefix.'encryption_report'];
  }
  usort($out,fn($a,$b)=>strcmp((string)$b['created_at'],(string)$a['created_at']));return $out;
 }

@@ -51,6 +51,8 @@ jobs:
           /usr/bin/python3 -B tests/community_release_check.py
           /usr/bin/python3 -B tests/community_release_build_check.py
           /usr/bin/python3 -B tests/community_recovery_packages_check.py
+          /usr/bin/python3 -B tests/recovery_package_check.py
+          /usr/bin/python3 -B tests/automatic_recovery_runtime_check.py
           /usr/bin/python3 -B tests/rehearsal_context_check.py
           /usr/bin/python3 -B tests/community_edition_check.py
           /usr/bin/python3 -B tests/telemetry_check.py

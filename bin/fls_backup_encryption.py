@@ -23,7 +23,7 @@ EXPORT = Path('/var/lib/fls-backup-key-download')
 RECIPIENT = re.compile(r'age1[023456789acdefghjklmnpqrstuvwxyz]{58}\Z')
 KEY_ID = re.compile(r'[a-f0-9]{32}\Z')
 SHA256 = re.compile(r'[a-f0-9]{64}\Z')
-SOURCE_NAME = re.compile(r'fls-system-\d{8}-\d{6}Z\.tar\.gz\Z')
+SOURCE_NAME = re.compile(r'fls-system-\d{8}-\d{6}Z(?:\.recovery)?\.tar\.gz\Z')
 SCHEMA = 'fls-backup-age-v1'
 
 

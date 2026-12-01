@@ -14,7 +14,49 @@ For a short explanation of the kit and its relationship to a selected backup, se
 paused rehearsal on a separate clean target**, not production activation or an
 in-place restore.
 
-## Create and keep a recovery set
+## Automatic complete recovery packages
+
+From 0.76.1, the application creates `fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz`
+with every new system backup. It includes the verified original backup, its exact
+kit and plan, offline runtime, checksums, verification report and instructions.
+The backup job succeeds only after the complete package verifies; a missing kit
+or failed dependency download is a failed job, with the verified inner backup
+retained for diagnosis. Earlier published `v0.76.0` assets retain the separate-kit
+workflow below; existing archives are not changed by an application update.
+
+Use the panel's **Recovery package / Kurtarma paketi** link and keep the package,
+its SHA-256 and report outside the source server. FTPS transfers the same complete
+package. With backup encryption active, the entire package is encrypted; keep the
+external private key separately. Before opening an encrypted outer package, use a
+trusted `age` installation, the saved `.age` checksum and its encryption report.
+For offline recovery, that decryption tool must already be available on the target.
+The package does not contain its own external recovery key.
+
+The first backup automatically downloads missing runtime dependencies using trusted
+APT metadata; it does not update source package lists, install or upgrade packages,
+or change services. Later backups verify and reuse the cache. An unavailable or
+stale package repository causes an explicit failure. Every saved package freezes
+its own code, runtime and backup hashes, so later source upgrades do not change it.
+
+On a separate clean target meeting the prerequisites below, use the actual saved
+package filename in place of the timestamp placeholder:
+
+```sh
+sudo -i
+sha256sum --check fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz.sha256
+mkdir -m 0700 /root/fls-recovery-new
+tar -xzf fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz -C /root/fls-recovery-new
+python3 /root/fls-recovery-new/fls-recovery/start.py
+```
+
+The source may be unavailable. The included backup is loaded automatically, so no
+second browser upload is needed. Compare the console's TLS fingerprint, sign in to
+the HTTPS wizard with its newly generated one-time code, then explicitly validate,
+review and confirm the restore. The result remains a paused single-disk rehearsal;
+collection, paid work and external transfers do not start automatically. The
+scope and historical-log exclusions at the beginning of this guide still apply.
+
+## Earlier releases: separate backup and kit
 
 1. Sign in as an administrator and choose **Settings → Archive and Backup → FLS
    System Backup**. In the current Turkish panel these are **Ayarlar → Arşiv ve
@@ -51,7 +93,7 @@ It does not replace an end-to-end restore on another Ubuntu machine.
 
 ## What the kit is bound to
 
-The panel currently produces an eight-file kit. Its five Python files and offline
+The standalone panel action produces an eight-file kit; the new complete package includes the same kit layout. Its five Python files and offline
 Ubuntu 24.04 amd64 / PHP 8.3 runtime are reusable code and dependencies. Its
 `plan.json` binds the kit to the selected backup's filename, size and SHA-256,
 the source machine's hashed identity, the runtime hash, and any validated encrypted
@@ -73,9 +115,10 @@ not the workflow shipped here.
 
 ## Prepare the offline runtime on the source
 
-The normal installer does not automatically prepare this large runtime. If it is
-missing or invalid, the panel refuses to offer a ready kit. Backup creation and
-backup-file downloads remain available.
+For earlier releases, the normal installer does not automatically prepare this
+large runtime. The standalone kit requires the preparation below. Updated backup
+creation performs this preparation automatically and requires the complete
+package before reporting success; existing legacy downloads remain available.
 
 On the **installed Community source**, with internet access, run:
 
@@ -90,7 +133,7 @@ APT package state, and publishes the runtime using the installed helper. It does
 not install or upgrade source-host packages, alter installed FLS files, or start
 or stop source services. Run it on the source, **not on the empty recovery target**.
 
-The tool requires Community 0.76.0 / schema 47. It checks the root-owned installation
+The current tool requires Community 0.76.1 / schema 47. It checks the root-owned installation
 receipt against the complete installed file inventory, including file hashes and
 modes; its two imported helpers also have independent fixed hashes. The plan shows
 `source_version` and `source_inventory_sha256`. Do not bypass these checks for a
@@ -162,7 +205,7 @@ sudo apt-get install -y python3 openssl systemd iproute2
 
 The bundled offline FLS dependencies do not replace these bootstrap prerequisites.
 
-## Run the rehearsal
+## Run a legacy standalone-kit rehearsal
 
 1. Copy the trusted matching kit to the new target. Keep the matching backup and,
    if needed, the external `age` key accessible from the management computer.
@@ -230,7 +273,11 @@ replay an unknown/partial apply. Diagnose first; for a new attempt use the clean
 **target** snapshot and a corrected, matching kit. Preserve the source and old
 disks. Do not format them or change the live source to repair a rehearsal.
 
-## Accepted scope and earlier releases
+## 0.76.1 automatic package acceptance
+
+The local 0.76.1 QA candidate passed real backup creation with an initially absent runtime cache. Its saved complete package restored a separate clean target without internet while the source was inaccessible. Shipped `start.py` ingested the included backup with no manual upload and one explicit apply. Independent before/after observations verified the installed inventory and nine keys, 14 exact original configuration tables, documented reset values and row counts in six further tables, and 23 SQL credential logins. Non-reset columns in those six tables were not independently compared with the original backup. The restored state remained equal after a normal reboot without a hypervisor reset or power cycle. The observer's TLS checks were GET-only; it did not authenticate or repeat the UI POST contract. See the [installation acceptance scope](installation.md) for counts and limits. Final package equivalence and publication remain pending.
+
+## Historical accepted scope and earlier releases
 
 The [publication record](publication-status.json) separates historical attempts
 from the final acceptance. A new backup and kit from signed RC10 completed an

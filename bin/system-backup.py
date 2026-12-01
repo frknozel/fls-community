@@ -752,13 +752,26 @@ def main():
                           'verification': 'independent temporary MariaDB, exact config row and file hashes',
                           'production_changes': False}, ensure_ascii=False, indent=2))
         return 0
+    result = None
     try:
-        print(json.dumps(create_backup(), ensure_ascii=False))
+        result = create_backup()
+        from fls_recovery_package import complete_backup
+        archive = Path(result['path'])
+        bundle = {'filename': archive.name, 'bytes': result['bytes'], 'sha256': result['sha256'],
+                  'files': [archive, archive.with_name(archive.name + '.sha256'),
+                            archive.with_name(archive.name + '.verification.json')]}
+        package = complete_backup(bundle, DESTINATION, app=SOURCE)
+        result['recovery_package'] = {key: package[key] for key in ('filename', 'bytes', 'sha256')}
+        print(json.dumps(result, ensure_ascii=False))
         return 0
     except Exception as exc:
         # Never print exception text: SQL and configuration errors can contain secrets.
         if isinstance(exc, BackupError) and str(exc) == 'root_required':
             print(json.dumps({'ok': False, 'code': 'root_required'}))
+        elif result is not None:
+            code = getattr(exc, 'code', '')
+            code = code if isinstance(code, str) and re.fullmatch(r'(?:runtime|recovery)_[a-z0-9_]{1,56}', code) else 'recovery_package_failed'
+            print(json.dumps({'ok': False, 'code': code, 'verified_backup_preserved': True}))
         return 1
 
 

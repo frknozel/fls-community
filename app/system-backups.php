@@ -35,6 +35,48 @@ function system_backups_fields(array $data,array $allowed): void {
  foreach($data as $key=>$value)if(!in_array($key,[...$allowed,'_csrf'],true)||(!is_string($value)&&!is_int($value)))throw new ManagementError('Yedekleme isteğinde bilinmeyen veya geçersiz alan var.');
  if(array_key_exists('_csrf',$data)&&!is_string($data['_csrf']))throw new ManagementError('Oturum doğrulaması başarısız.',403);
 }
+/** The catalog continues to bind the inner archive; the root-published report
+ * binds one immutable recovery package to those exact bytes. */
+function system_backups_recovery_descriptor(array $backup): ?array {
+ if(!is_string($backup['filename']??null)||preg_match('/^fls-system-\d{8}-\d{6}Z\.tar\.gz$/D',$backup['filename'])!==1)throw new RecoveryDownloadError(409);
+ $inner=backup_encryption_json(SYSTEM_BACKUPS_DIRECTORY.'/'.$backup['filename'].'.verification.json',4194304);
+ if(!array_key_exists('recovery_package_required',$inner))return null;
+ if($inner['recovery_package_required']!==true||($inner['schema']??null)!=='fls-system-backup-verification-v1'
+  ||($inner['filename']??null)!==$backup['filename']||($inner['bytes']??null)!==(int)$backup['bytes']||($inner['sha256']??null)!==$backup['sha256'])throw new RecoveryDownloadError(409);
+ $name=substr($backup['filename'],0,-7).'.recovery.tar.gz';
+ $value=backup_encryption_json(SYSTEM_BACKUPS_DIRECTORY.'/'.$name.'.verification.json',4194304);
+ $expected=['filename'=>$backup['filename'],'bytes'=>(int)$backup['bytes'],'sha256'=>$backup['sha256']];
+ $bound=$value['backup']??null;
+ if(($value['schema']??null)!=='fls-recovery-package-v1'||($value['filename']??null)!==$name
+  ||!is_int($value['bytes']??null)||system_backups_number($value['bytes'],1)===null
+  ||!is_string($value['sha256']??null)||preg_match('/^[a-f0-9]{64}$/D',$value['sha256'])!==1
+  ||!is_array($bound)||count($bound)!==3||($bound['filename']??null)!==$expected['filename']||($bound['bytes']??null)!==$expected['bytes']||($bound['sha256']??null)!==$expected['sha256']
+  ||($value['verified']??null)!==true||($value['all_members_verified']??null)!==true
+  ||($value['production_database_modified']??null)!==false||($value['os_boot_tested']??null)!==false
+  ||($value['kit_members']??null)!==8||!is_string($value['manifest_sha256']??null)||preg_match('/^[a-f0-9]{64}$/D',$value['manifest_sha256'])!==1
+  ||!is_string($value['source_machine_sha256']??null)||preg_match('/^[a-f0-9]{64}$/D',$value['source_machine_sha256'])!==1
+  ||!is_array($value['runtime']??null)||!is_int($value['runtime']['bytes']??null)||$value['runtime']['bytes']<1
+  ||!is_string($value['runtime']['sha256']??null)||preg_match('/^[a-f0-9]{64}$/D',$value['runtime']['sha256'])!==1)throw new RecoveryDownloadError(409);
+ $code=$value['code_sha256']??null;$names=['fls-recovery/start.py','fls-recovery/bin/fls_recovery_engine.py','fls-recovery/bin/system-backup.py','fls-recovery/bin/provision-disk-management.py','fls-recovery/bin/fls_storage.py'];
+ if(!is_array($code)||count($code)!==count($names))throw new RecoveryDownloadError(409);
+ foreach($names as $entry)if(!is_string($code[$entry]??null)||preg_match('/^[a-f0-9]{64}$/D',$code[$entry])!==1)throw new RecoveryDownloadError(409);
+ $directory=recovery_download_directory(SYSTEM_BACKUPS_DIRECTORY);
+ $stream=recovery_download_open(SYSTEM_BACKUPS_DIRECTORY.'/'.$name.'.sha256',$directory['gid'],1024);
+ try{$checksum=stream_get_contents($stream);}finally{fclose($stream);}
+ if($checksum!==$value['sha256'].'  '.$name."\n")throw new RecoveryDownloadError(409);
+ $stream=recovery_download_open(SYSTEM_BACKUPS_DIRECTORY.'/'.$name,$directory['gid'],$value['bytes'],$value['bytes']);fclose($stream);
+ return ['id'=>(int)$backup['id'],'filename'=>$name,'bytes'=>$value['bytes'],'sha256'=>$value['sha256']];
+}
+function system_backups_recovery_state(array $backup): array {
+ try{
+  $package=system_backups_recovery_descriptor($backup);
+  if($package===null)return ['status'=>'legacy','required'=>false];
+  $url='/api.php?route=system_backup_file&id='.$backup['id'];
+  return ['status'=>'ready','required'=>true,'filename'=>$package['filename'],'bytes'=>$package['bytes'],'sha256'=>$package['sha256'],
+   'download_url'=>$url.'&part=recovery','checksum_url'=>$url.'&part=recovery_sha256','report_url'=>$url.'&part=recovery_report',
+   'encrypted_copies'=>backup_encryption_companions($backup,true)];
+ }catch(Throwable $error){return ['status'=>'unavailable','required'=>null];}
+}
 /** Current user gates apply even when helpers are called outside the HTTP adapter. */
 function system_backups_admin(string $method,bool $lock=false): array {
  if(($_SERVER['REQUEST_METHOD']??'')!==$method){header('Allow: '.$method);throw new ManagementError('Bu işlem için '.$method.' kullanılmalı.',405);}
@@ -99,7 +141,7 @@ function system_backups_snapshot(): array {
    foreach(['id','bytes'] as $key){$b[$key]=system_backups_number($b[$key],1);if($b[$key]===null)throw new ManagementError('Yedek kaydı okunamadı.',503);}
    if(!is_string($b['filename'])||!preg_match('/^fls-system-\d{8}-\d{6}Z\.tar\.gz$/D',$b['filename'])||!is_string($b['sha256'])||!preg_match('/^[a-f0-9]{64}$/D',$b['sha256'])||!in_array($b['status'],['ready','missing'],true))throw new ManagementError('Yedek kaydı okunamadı.',503);
    $b=array_intersect_key($b,array_flip(['id','filename','bytes','sha256','status','created_at','verified_at','created_by']));foreach(['created_at','verified_at'] as $key)$b[$key]=system_backups_time($b[$key]);$b['created_by']=system_backups_text($b['created_by'],64);
-   $url='/api.php?route=system_backup_file&id='.$b['id'];$b['download_url']=$url;$b['checksum_url']=$url.'&part=sha256';$b['report_url']=$url.'&part=report';$b['encrypted_copies']=backup_encryption_companions($b);
+   $url='/api.php?route=system_backup_file&id='.$b['id'];$b['download_url']=$url;$b['checksum_url']=$url.'&part=sha256';$b['report_url']=$url.'&part=report';$b['encrypted_copies']=backup_encryption_companions($b);$b['recovery_package']=system_backups_recovery_state($b);
    $upload=query("SELECT status,completed_at,error_code,remote_directory,destination_id,destination_revision FROM system_backup_jobs WHERE action='upload' AND backup_id=? ORDER BY id DESC LIMIT 1",[$b['id']])[0]??null;
    if($upload){foreach(['destination_id','destination_revision'] as $key)$upload[$key]=system_backups_number($upload[$key],1);$upload['completed_at']=system_backups_time($upload['completed_at']);$upload['error_code']=system_backups_error($upload['error_code']);$upload['remote_directory']=system_backups_text($upload['remote_directory'],850);}$b['last_upload']=$upload;
   }unset($b);
@@ -149,14 +191,16 @@ function system_backups_write(string $route,array $data): array {
 }
 function system_backups_download(): never {
  system_backups_admin('GET');foreach($_GET as $key=>$value)if(!in_array($key,['route','id','part','key_id'],true)||!is_string($value))throw new ManagementError('İndirme isteği geçersiz.');$id=system_backups_int($_GET,'id');$part=$_GET['part']??'archive';
- $encrypted=in_array($part,['encrypted','encrypted_sha256','encryption_report'],true);if(!in_array($part,['archive','sha256','report','encrypted','encrypted_sha256','encryption_report'],true)||(!$encrypted&&isset($_GET['key_id']))||($encrypted&&!backup_encryption_key_id($_GET['key_id']??null)))throw new ManagementError('İndirme bölümü geçersiz.');
+ $recoveryParts=['recovery'=>'archive','recovery_sha256'=>'sha256','recovery_report'=>'report','recovery_encrypted'=>'encrypted','recovery_encrypted_sha256'=>'encrypted_sha256','recovery_encryption_report'=>'encryption_report'];$recovery=isset($recoveryParts[$part]);$kind=$recoveryParts[$part]??$part;
+ $encrypted=in_array($kind,['encrypted','encrypted_sha256','encryption_report'],true);if(!in_array($kind,['archive','sha256','report','encrypted','encrypted_sha256','encryption_report'],true)||(!$encrypted&&isset($_GET['key_id']))||($encrypted&&!backup_encryption_key_id($_GET['key_id']??null)))throw new ManagementError('İndirme bölümü geçersiz.');
  $row=query("SELECT filename,bytes,sha256 FROM system_backups WHERE id=? AND status='ready'",[$id])[0]??null;
  if(!$row||!is_string($row['filename'])||!preg_match('/^fls-system-\d{8}-\d{6}Z\.tar\.gz$/D',$row['filename'])||!is_string($row['sha256'])||!preg_match('/^[a-f0-9]{64}$/D',$row['sha256'])||system_backups_number($row['bytes'],1)===null)throw new ManagementError('Doğrulanmış sistem yedeği bulunamadı.',404);
  $stream=null;
  try{
+  $catalog=['id'=>$id]+$row;if($recovery){$row=system_backups_recovery_descriptor($catalog);if($row===null)throw new RecoveryDownloadError(404);}
   $directory=recovery_download_directory(SYSTEM_BACKUPS_DIRECTORY);$body=null;$archiveSha=$row['sha256'];$name=$row['filename'];$expected=(int)$row['bytes'];
-  if($encrypted){$copy=backup_encryption_companion(['id'=>$id]+$row,$_GET['key_id']);$name=$copy['filename'];$expected=$copy['bytes'];$archiveSha=$copy['sha256'];}
-  $checksum=in_array($part,['sha256','encrypted_sha256'],true);$report=in_array($part,['report','encryption_report'],true);
+  if($encrypted){$copy=backup_encryption_companion($catalog,$_GET['key_id'],$recovery);$name=$copy['filename'];$expected=$copy['bytes'];$archiveSha=$copy['sha256'];}
+  $checksum=in_array($kind,['sha256','encrypted_sha256'],true);$report=in_array($kind,['report','encryption_report'],true);
   if($checksum){$body=$archiveSha.'  '.$name."\n";$name.='.sha256';$size=strlen($body);$sha=hash('sha256',$body);}
   else{
    if($report)$name.=$encrypted?'.encryption.json':'.verification.json';

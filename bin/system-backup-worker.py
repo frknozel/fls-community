@@ -21,6 +21,7 @@ import pymysql
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from archive_transports import FTP, TransferError, deliver
 from fls_backup_encryption import EncryptionError, ensure_companion, load_config
+from fls_recovery_package import RecoveryPackageError
 
 STATE = Path('/var/lib/fls-backup-worker')
 PUBLISHED = Path('/var/lib/fls-recovery-download')
@@ -164,6 +165,22 @@ def bundle_metadata(root, filename, expected=None, *, mode=0o640, gid=None, uid=
             'artifact_verification_missing')
     return {'filename': filename, **metadata, 'report': report,
             'files': [archive, checksum, report_path]}
+
+
+def package_required(bundle):
+    value = bundle['report'].get('recovery_package_required')
+    require(value is None or value is True, 'artifact_verification_missing')
+    return value is True
+
+
+def complete_bundle_metadata(root, filename, expected=None, *, mode=0o640, gid=None, uid=0):
+    bundle = bundle_metadata(root, filename, expected, mode=mode, gid=gid, uid=uid)
+    if package_required(bundle):
+        from fls_recovery_package import package_metadata
+        package = package_metadata(root, bundle, mode=mode, gid=gid, uid=uid)
+        bundle['recovery_package'] = package
+        bundle['files'] += package['files']
+    return bundle
 
 
 def decrypt_destination(destination, master_path=Path('/etc/fls/credential-key')):
@@ -315,6 +332,33 @@ class LocalPublisher:
                 'builder_verification_failed')
         return bundle_metadata(self.source, path.name, result, mode=0o600, gid=self.source_gid, uid=self.uid)
 
+    def require_package(self, bundle):
+        # Mark the verified inner report before it becomes part of the outer
+        # archive. Its marker survives a lost outer file and prevents fallback
+        # to a legacy, incomplete recovery set. No outer hash is written here.
+        bundle = bundle_metadata(self.source, bundle['filename'], bundle,
+                                 mode=0o600, gid=self.source_gid, uid=self.uid)
+        report = {**bundle['report'], 'recovery_package_required': True}
+        descriptor, name = tempfile.mkstemp(prefix='.package-report-', dir=self.source)
+        temporary = Path(name)
+        try:
+            with os.fdopen(descriptor, 'wb') as stream:
+                stream.write((json.dumps(report, sort_keys=True) + '\n').encode())
+                stream.flush()
+                os.fchown(stream.fileno(), self.uid, self.source_gid)
+                os.fchmod(stream.fileno(), 0o600)
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.source / (bundle['filename'] + '.verification.json'))
+            folder = os.open(self.source, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(folder)
+            finally:
+                os.close(folder)
+        finally:
+            temporary.unlink(missing_ok=True)
+        return bundle_metadata(self.source, bundle['filename'], bundle,
+                               mode=0o600, gid=self.source_gid, uid=self.uid)
+
     @contextlib.contextmanager
     def stage(self, bundle):
         safe_directory(self.folder, 0o750, self.gid, self.uid)
@@ -331,8 +375,8 @@ class LocalPublisher:
                     os.fsync(out.fileno())
                 os.chown(target, self.uid, self.gid)
                 target.chmod(0o640)
-            verified = bundle_metadata(staging, bundle['filename'], bundle,
-                                       gid=self.gid, uid=self.uid)
+            verified = complete_bundle_metadata(staging, bundle['filename'], bundle,
+                                                gid=self.gid, uid=self.uid)
             yield verified
         finally:
             shutil.rmtree(staging)
@@ -341,17 +385,36 @@ class LocalPublisher:
         for path in staged['files']:
             require(not (self.folder / path.name).exists() and not (self.folder / path.name).is_symlink(),
                     'artifact_conflict')
-        for path in staged['files']:
-            # link() provides no-clobber publication; unlink removes the extra
-            # temporary link before catalog/download access becomes available.
-            destination = self.folder / path.name
-            os.link(path, destination, follow_symlinks=False)
-            path.unlink()
-        fd = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        created = []
         try:
-            os.fsync(fd)
+            for path in staged['files']:
+                # Track the inode before removing its staging link. A failed
+                # later link may remove only files this publication created.
+                identity = path.lstat()
+                destination = self.folder / path.name
+                os.link(path, destination, follow_symlinks=False)
+                created.append((destination, identity.st_dev, identity.st_ino))
+                path.unlink()
+            self.sync_publication()
+        except Exception:
+            for destination, device, inode in reversed(created):
+                try:
+                    current = destination.lstat()
+                except FileNotFoundError:
+                    continue
+                require(current.st_dev == device and current.st_ino == inode
+                        and stat.S_ISREG(current.st_mode) and current.st_uid == self.uid,
+                        'artifact_publication_cleanup_failed')
+                destination.unlink()
+            self.sync_publication()
+            raise
+
+    def sync_publication(self):
+        descriptor = os.open(self.folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(descriptor)
         finally:
-            os.close(fd)
+            os.close(descriptor)
 
     def finish(self, original):
         for path in original['files']:
@@ -372,6 +435,23 @@ def create_verified_backup():
     # imported helper to become a service journal containing private paths/data.
     with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
         return builder.create_backup()
+
+
+def create_recovery_package(bundle, publisher):
+    from fls_recovery_package import complete_backup
+    app = Path(__file__).resolve().parents[1]
+    runtime = publisher.folder / 'recovery-runtime'
+    # Preparation is download-only. Imported helpers can write private logs,
+    # never credentials or arbitrary command output to the service journal.
+    with open(os.devnull, 'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+        try:
+            return complete_backup(bundle, publisher.source, app=app, runtime_dir=runtime,
+                                   uid=publisher.uid, gid=publisher.source_gid)
+        except ValueError as error:
+            code = getattr(error, 'code', '')
+            if type(error).__name__ == 'RuntimePreparationError' and isinstance(code, str) and re.fullmatch(r'runtime_[a-z0-9_]{1,56}', code):
+                raise BackupJobError(code) from None
+            raise
 
 
 def upload_bundle(store, job, bundle, snapshot, *, connector=RecoveryFTP, decrypt=decrypt_destination):
@@ -401,7 +481,7 @@ def encrypted_bundle(publisher, bundle, backup_id, config):
 
 
 def run_once(store, publisher, *, creator=create_verified_backup, uploader=upload_bundle,
-             encryption=None, encryptor=encrypted_bundle):
+             encryption=None, encryptor=encrypted_bundle, packager=create_recovery_package):
     store.interrupt_previous()
     store.heartbeat()
     job = store.claim()
@@ -414,6 +494,10 @@ def run_once(store, publisher, *, creator=create_verified_backup, uploader=uploa
         if job['action'] == 'create':
             result = creator()
             original = publisher.prepare(result)
+            original = publisher.require_package(original)
+            packager(original, publisher)
+            original = complete_bundle_metadata(publisher.source, original['filename'], original,
+                                                mode=0o600, gid=publisher.source_gid, uid=publisher.uid)
             with publisher.stage(original) as staged:
                 with store.guard(job):
                     publisher.publish(staged)
@@ -422,14 +506,15 @@ def run_once(store, publisher, *, creator=create_verified_backup, uploader=uploa
             # The verified plaintext catalog remains recoverable if encryption
             # fails; an active policy never falls back to plaintext transfer.
             if encryption is not None:
-                encryptor(publisher, original, backup_id, encryption)
+                encryptor(publisher, original['recovery_package'], backup_id, encryption)
             with store.guard(job):
                 store.succeed(job, backup_id)
             publisher.finish(original)
         elif job['action'] == 'upload':
             artifact = store.artifact(job['backup_id'])
-            bundle = bundle_metadata(publisher.folder, artifact['filename'], artifact,
-                                     gid=publisher.gid, uid=publisher.uid)
+            bundle = complete_bundle_metadata(publisher.folder, artifact['filename'], artifact,
+                                              gid=publisher.gid, uid=publisher.uid)
+            bundle = bundle.get('recovery_package', bundle)
             if encryption is not None:
                 bundle = encryptor(publisher, bundle, job['backup_id'], encryption)
             uploader(store, job, bundle, snapshot)
@@ -438,7 +523,7 @@ def run_once(store, publisher, *, creator=create_verified_backup, uploader=uploa
         store.heartbeat()
         return {'status': 'succeeded', 'job_id': job['id']}
     except Exception as exc:
-        known = exc.code if isinstance(exc, (BackupJobError, TransferError, EncryptionError)) else 'backup_job_failed'
+        known = exc.code if isinstance(exc, (BackupJobError, TransferError, EncryptionError, RecoveryPackageError)) else 'backup_job_failed'
         code = known if re.fullmatch(r'[a-z0-9_]{1,64}', known) else 'backup_job_failed'
         store.fail(job, code)
         return {'status': 'failed', 'job_id': job['id'], 'error_code': code}
