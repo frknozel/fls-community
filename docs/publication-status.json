@@ -4,18 +4,18 @@
   "version": "0.76.1",
   "release_tag": "v0.76.1",
   "license": "Apache-2.0",
-  "stage": "acceptance_passed_publication_pending",
+  "stage": "stable",
   "automatic_installation_available": true,
   "automatic_recovery_package_candidate": {
     "version": "0.76.1",
     "local_qa_release_tag": "v0.76.1-rc.1",
-    "stage": "acceptance_passed_publication_pending",
+    "stage": "local_qa_accepted_runtime_carried_into_published_stable",
     "published": false,
     "fresh_source_install_and_automatic_package_creation": "passed",
     "separate_clean_target_sibling_backup_ingest_restore_and_normal_reboot": "passed",
     "database_schema_version": 47,
     "native_components_changed": false,
-    "current_published_stable_release_tag": "v0.76.0",
+    "current_published_stable_release_tag": "v0.76.1",
     "source_runtime_cache_initially_absent": true,
     "manual_runtime_preparation": false,
     "source_inaccessible_during_restore_and_reboot": true,
@@ -50,7 +50,9 @@
     "production_activation_tested": false,
     "original_two_disk_topology_restore_tested": false,
     "encrypted_package_restore_tested": false,
-    "external_ftps_or_provider_operations_tested": false
+    "external_ftps_or_provider_operations_tested": false,
+    "local_qa_candidate_published": false,
+    "stable_runtime_equivalence_verified": true
   },
   "curl_install_command_available": true,
   "second_disk_migration_execution_available": true,
@@ -59,10 +61,7 @@
   "provider_sdk_distributed": false,
   "collector_binary_distributed": "signed-release-asset",
   "support_profile": "Ubuntu 24.04 amd64; plain ext4 root; verified WWN/WWID/serial",
-  "pending": [
-    "final_stable_package_runtime_byte_mode_path_equivalence",
-    "official_signed_assets_publication_and_anonymous_readback"
-  ],
+  "pending": [],
   "independent_vm_checks": {
     "clean_install": "user_confirmed",
     "administrator_login": "user_confirmed",
@@ -82,7 +81,7 @@
   },
   "checks_updated_on": "2026-12-01",
   "independent_vm_checks_release_tag": "v0.76.0-rc.4",
-  "latest_candidate_clean_vm_acceptance": "passed_local_0761_rc1_automatic_recovery_runtime_final_stable_repackaging_pending",
+  "latest_candidate_clean_vm_acceptance": "passed_local_0761_rc1_automatic_recovery_runtime_published_stable_equivalence_verified",
   "system_backup_create_failure": {
     "release_tag": "v0.76.0-rc.4",
     "code": "recovery_document_missing",
@@ -95,7 +94,7 @@
     "direct_vm_tested_candidate": "v0.76.1-rc.1",
     "candidate_signing_scope": "local_qa",
     "stable_package_direct_vm_runs": false,
-    "stable_metadata_only_runtime_equivalence": "required_before_publication",
+    "stable_metadata_only_runtime_equivalence": "verified_for_published_stable_package",
     "clean_install": "passed_fresh_local_qa_candidate",
     "administrator_password_change_and_login": "passed_actual_http_forms",
     "system_backup_create_and_download": "passed_one_real_job_automatic_runtime_and_six_authenticated_downloads",
@@ -523,7 +522,7 @@
     "stable_runtime_byte_mode_equivalence_required_before_publication": true,
     "separate_later_normal_reboot_and_full_after_passed": true
   },
-  "published": false,
+  "published": true,
   "historical_stable_0760_vm_checks": {
     "release_tag": "v0.76.0",
     "direct_vm_tested_candidate": "v0.76.0-rc.10",
@@ -588,5 +587,47 @@
     "tcp_send_completion_is_durable_receipt": false,
     "arbitrary_crash_powerloss_or_media_corruption_guarantee": false,
     "provider_sdk_required_for_core_stable": false
+  },
+  "current_stable_acceptance": {
+    "release_tag": "v0.76.1",
+    "release_url": "https://github.com/frknozel/fls-community/releases/tag/v0.76.1",
+    "release_id": 464395857,
+    "release_source_commit": "26a00645958b29263327fda20ceed0cc29e29123",
+    "published": true,
+    "draft": false,
+    "prerelease": false,
+    "archive_filename": "fls-community-0.76.1-linux-amd64.tar.gz",
+    "archive_bytes": 3577359,
+    "archive_sha256": "6e381d12b6c63fa00cc0cf31d6b203ec2f3922f9d871c458cbd3e5a23f6a3e70",
+    "official_signature_verified": true,
+    "anonymous_https_downloads_verified": 5,
+    "signed_release_tree_members_verified": 389,
+    "tested_runtime_candidate": "v0.76.1-rc.1",
+    "tested_candidate_signing_scope": "local_qa",
+    "local_qa_candidate_published": false,
+    "runtime_byte_mode_path_equivalence_verified": true,
+    "reviewed_metadata_difference_paths": [
+      ".fls-community-manifest.json",
+      "README.md",
+      "README.tr.md",
+      "SECURITY.md",
+      "SECURITY.tr.md",
+      "deploy/release-files.json",
+      "docs/installation.md",
+      "docs/installation.tr.md",
+      "docs/publication-status.json",
+      "docs/system-backup-restore.md",
+      "docs/system-backup-restore.tr.md",
+      "recovery/README.md",
+      "recovery/README.tr.md"
+    ],
+    "stable_package_direct_vm_runs_claimed": false,
+    "documentation_followup_rebuilds_or_replaces_signed_assets": false,
+    "public_workflow_fixture_scripts": 22,
+    "github_workflow_conclusion": "success",
+    "github_workflow_runs": [
+      "https://github.com/frknozel/fls-community/actions/runs/46595289077",
+      "https://github.com/frknozel/fls-community/actions/runs/46595280932"
+    ]
   }
 }

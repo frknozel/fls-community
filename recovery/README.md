@@ -7,7 +7,7 @@ universal recovery kit.
 
 ## One package for each new system backup
 
-0.76.1 adds the automatic package workflow below. A local QA candidate passed a real offline clean-target restore and normal reboot while its source was inaccessible. Final release-package equivalence and publication remain pending; see the [acceptance scope](../docs/installation.md).
+0.76.1 adds the automatic package workflow below. A local QA candidate passed a real offline clean-target restore and normal reboot while its source was inaccessible. The official 0.76.1 release is published. Runtime-byte, mode and path equivalence was verified before publication; anonymous signed-asset readback passed afterwards. Its final archive was not rerun on a VM; see the [acceptance scope](../docs/installation.md).
 
 The automatic package workflow creates
 `fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz` for every new system backup. It contains
