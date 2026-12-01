@@ -2,69 +2,70 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-Bu dizin kurtarma akışını açıklar. **İndirilebilir kurtarma kiti değildir; yedek,
-özel anahtar veya kuruluma özel plan içermez.**
+Bu dizin kurtarma akışını açıklar; kurulum sırlarını veya genel amaçlı bir kurtarma
+kitini içermez.
 
-FLS Community şu anda seçilen doğrulanmış sistem yedeği için yönetici panelinden
-kit üretir. **Ayarlar → Arşiv ve Yedekleme → FLS System Backup → Yedekten geri dön**
-işlemini kullanın. Bu işlem kiti indirir; kaynakta geri yükleme başlatmaz.
+## Her yeni sistem yedeği için tek paket
 
-## Kaynak dışında neleri saklamalıyım?
+0.76.1 aşağıdaki otomatik paket akışını ekler. Yerel QA adayı, kaynak erişilemez durumdayken gerçek çevrimdışı temiz hedef kurtarmasını ve normal reboot kabulünü geçti. Son sürüm paketi eşitliği ve yayın hâlâ bekliyor; [kabul kapsamına](../docs/installation.tr.md) bakın.
 
-- Doğrulanmış sistem yedeğini, SHA-256 dosyasını ve doğrulama raporunu.
-- O yedek için indirilmiş kiti, özgün `plan.json` dosyasıyla birlikte.
-- Şifreleme kullanılıyorsa `.age` kopyasını ve doğrulama dosyalarını; kurtarma
-  **özel anahtarını ayrı bir yerde**.
+Otomatik paket akışı her yeni sistem yedeği için
+`fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz` oluşturur. İçinde doğrulanmış yedek,
+o yedeğe eşleşen kit ve plan, çevrimdışı bağımlılıklar, checksum, doğrulama raporu
+ve yönergeler bulunur. **Ayarlar → Arşiv ve Yedekleme → FLS System Backup**
+bölümünden **Kurtarma paketi** ile SHA-256 dosyasını indirip kaynak sunucu dışında
+saklayın. FTPS işlemi de bu tam paketi aktarır.
 
-Kaynak erişilebilirken kurtarma takımını indirin. Yedek uygulama kimlik bilgileri,
-SQL hesapları ve özel anahtarlar içerir: yedeği, özel anahtarı veya özel kurtarma
-metadatasını GitHub'a ya da hata bildirimine eklemeyin.
+Yedekleme işi ancak tam paket doğrulandıktan sonra başarılı olur. Runtime hazırlığı
+veya paketleme başarısızsa iş hata verir; incelenebilmesi için doğrulanmış iç yedek
+korunur, tam kurtarma paketi hazır gösterilmez. Runtime yoksa kaynak sistemin
+doğrulanmış APT metadatası kullanılarak otomatik indirilir; kaynakta paket kurulmaz
+veya yükseltilmez. Geçerli önbellek denetlenerek yeniden kullanılır. Daha sonra
+kaynak yükseltilse de saklanan paketlerin özgün kodu ve runtime'ı değişmez.
 
-## Kit bir kuruluma veya hedef VM'ye mi özeldir?
+Kurtarma paketi FLS kimlik bilgilerini, imza/TLS özel anahtarlarını içerir; özel
+alanda saklayın. Yedek şifrelemesi etkinse **tam paketin** şifreli kopyasını indirin
+veya aktarın. Dışarıdaki `age` kurtarma özel anahtarını ayrı tutun; pakete eklenmez.
+Şifreli dış paketi açmak için temiz hedefte güvenilen `age` kurulumu gerekir.
+Tamamen çevrimdışı kurtarma için bu aracı önceden hazırlayın.
 
-Kit yeniden kullanılabilen kod ile yedeğe özel planı birleştirir:
+## Kaynak artık açılmıyorken kurtarma
 
-| Üye | Görev |
-| --- | --- |
-| `start.py` ve dört `bin/*.py` yardımcısı | Kurtarma başlangıcı ve güvenilen kod |
-| `runtime.tar.gz` | Çevrimdışı Ubuntu 24.04 amd64 / PHP 8.3 bağımlılıkları ve `age` |
-| `plan.json` | Kaynak makine hash'i, sabitlenen yedek/runtime ve şifreli kopyanın açık metadatası |
-| `README.txt` | Seçilen yedeği adlandıran yönerge |
+8 GiB RAM, yeterli boş alan, düz ext4 ve doğrulanabilir benzersiz disk kimliği olan
+ayrı, temiz Ubuntu 24.04 amd64 hedef kullanın. Önce FLS kurmayın. Güvenilen
+kaynaktan sakladığınız checksum'u doğrulayıp paketi root ile yeni özel dizine açın:
 
-Yedeğin kendisini veya `age` özel anahtarını içermez. Ortak bir başlangıç parolası
-dağıtılmaz; tek kullanımlık kod ve TLS sertifikası hedefte üretilir.
+```sh
+sudo -i
+sha256sum --check fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz.sha256
+mkdir -m 0700 /root/fls-recovery-new
+tar -xzf fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz -C /root/fls-recovery-new
+python3 /root/fls-recovery-new/fls-recovery/start.py
+```
 
-**Kit önceden hedef VM'nin donanımına veya disk UUID'sine bağlı değildir.** Aynı kit
-ve eşleşen yedek birden fazla uyumlu ve temiz hedefte kullanılabilir. Yalnız hedef
-değişti diye yeniden kit üretmek gerekmez. Çalışan her sihirbaz kendi hedef kimliğine
-bağlanır; kimlik değişimini ve kaynak makineyi reddeder.
+İçteki yedek otomatik alınır; tarayıcıdan yeniden yüklemek gerekmez. Konsolda
+verilen `8444` portundaki HTTPS adresini açın, TLS parmak izini karşılaştırıp yeni
+üretilen tek kullanımlık kodla giriş yapın. **Yedeği doğrula ve önizle** adımını
+inceleyip geri yüklemeyi ayrıca onaylayın. Kaynağa bağlantı veya çalışan kaynak
+paneli gerekmez.
 
-**Farklı yedek için eşleşen kit/plan gerekir.** Yedeği veya runtime'ı benzer adlı
-başka dosyayla değiştirmeyin, beklenen hash'leri düzenlemeyin, kimlik denetimlerini
-kapatmayın. Sekiz saat sınırı çalışan sihirbaz oturumuna aittir; saklanan kitin son
-kullanma tarihi veya tek hedef VM'ye kilitlenmesi değildir.
+Sonuç `8443` portunda duraklatılmış tek diskli prova olarak kalır. Log alımı,
+ücretli zaman damgası ve dış aktarım yönetici incelemesi için kapalıdır. Geçmiş
+loglar ve eski disk/açılış düzeni FLS System Backup kapsamında değildir. Gereksinim,
+şifreleme, kontroller ve desteklenen kapsam için [tam kılavuzu](../docs/system-backup-restore.tr.md)
+izleyin.
 
-## Nereden indirilir?
+## Eski yedekler ve kit eşleşmesi
 
-[Kaynak runtime hazırlığını](../docs/system-backup-restore.tr.md#kaynakta-çevrimdışı-runtime-hazırlama)
-tamamladıktan sonra seçili yedeğin panel işlemini kullanın. Şu anda GitHub'da ayrı
-ve genel bir kurtarma kiti asset'i yoktur. GitHub kaynak ZIP/tar arşivi veya tam
-Community kurulum sürümü bunun yerine geçmez. Gelecekte ortak indirilebilir kit ile
-özel planın ayrılması uygulanmış değildir.
+Önceki yedekler ayrı yedek + eşleşen sekiz dosyalı kit akışını kullanır. Özgün
+çiftlerini saklayın; bu güncelleme eski arşivleri yeniden paketlemez. Eski panel
+**Yedekten geri dön** işlemi kullanılabilir.
 
-Eşleşen mevcut kit çevrimdışı saklanabilir; yalnız kurtarma hedefi değişti diye
-yeniden üretilmesi gerekmez. Planı ve köken bilgisi eşleşen yedekle birlikte
-korunmalı, genel amaçlı kit olarak yayımlanmamalıdır.
+Her kit, yedeğinin ve runtime'ın kesin hash'leri ile kaynak makinenin hash'lenmiş
+kimliğine bağlıdır. Önceden hedef VM veya disk UUID'sine bağlı değildir; aynı
+saklanan paket başka uyumlu temiz hedefte kullanılabilir. Çalışan her sihirbaz
+hedef kimliğini denetler ve kaynak makineyi reddeder. Farklı yedek kendi eşleşen
+planını gerektirir. Kimlik veya hash denetimlerini düzenlemeyin.
 
-## Temiz hedefte başlatma
-
-Düz ext4 ve doğrulanabilir benzersiz disk kimliği bulunan ayrı ve temiz Ubuntu
-24.04 amd64 hedef kullanın. Önce FLS kurmayın. Desteklenen sonuç, log alımı ve dış
-işlemleri kapalı tek diskli provadır; üretime geçiş değildir. Geçmiş loglar ve özgün
-iki diskli düzen bu akışla geri kurulmaz.
-
-Kaynak hazırlığı, hedef gereksinimleri, arşivi açma, `8444` portundaki HTTPS
-sihirbazı, `8443` portundaki geri yüklenmiş uygulama ve normal reboot kontrolleri için
-[yedek ve kurtarma kılavuzunu](../docs/system-backup-restore.tr.md) izleyin.
-[Yayın durumu](../docs/publication-status.json), kabul edilmiş RC10 runtime kapsamını
-ve kararlı paketle doğrulanmış eşitliğini kaydeder.
+Yayımlanmış `v0.76.0` dosyaları değişmezdir ve önceki ayrı-kit akışını kullanır;
+otomatik paket değişikliği güncellenmiş uygulama sürümü gerektirir.

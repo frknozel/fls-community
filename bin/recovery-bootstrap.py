@@ -1,8 +1,9 @@
 #!/usr/bin/python3
 """Explicit root entry point for a separate, empty Ubuntu recovery rehearsal.
 
-No installation or restore occurs until an authenticated HTTPS user uploads the
-pinned backup, reviews its inspection, and confirms TAMAM. Never run on FLS.
+No installation or restore occurs until an authenticated HTTPS user reviews the
+pinned backup inspection and confirms TAMAM. Complete packages preload their
+backup; standalone kits accept an upload. Never run on the source FLS host.
 """
 import argparse
 import base64
@@ -771,6 +772,40 @@ def certificate(work, target):
     return hashlib.sha256(der).hexdigest()
 
 
+def preload_packaged_backup(app, kit):
+    """Copy a bundled, pinned backup; validation and restore remain explicit.
+
+    Standalone legacy kits have no parent manifest and retain their upload
+    workflow. A package manifest commits to a local backup input.
+    """
+    kit = Path(kit).absolute()
+    manifest = kit.parent / 'manifest.json'
+    if not manifest.exists() and not manifest.is_symlink():
+        return False
+    contents = json.loads(read_regular(manifest, 65536, app.owner_uid))
+    require(isinstance(contents, dict)
+            and contents.get('schema') == 'fls-recovery-package-v1'
+            and contents.get('backup') == app.plan['backup'], 'package_manifest_invalid')
+    path = kit.parent / 'backup' / app.plan['backup']['filename']
+    require(path.resolve() == path, 'packaged_backup_unsafe')
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    except FileNotFoundError:
+        raise BootstrapError('packaged_backup_missing') from None
+    with os.fdopen(fd, 'rb') as stream:
+        before = os.fstat(stream.fileno())
+        require(stat.S_ISREG(before.st_mode) and before.st_nlink == 1
+                and before.st_uid == app.owner_uid and not before.st_mode & 0o022
+                and before.st_size == app.plan['backup']['bytes'], 'packaged_backup_unsafe')
+        app.upload(path.name, before.st_size, stream)
+        after, current = os.fstat(stream.fileno()), path.lstat()
+        fields = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns',
+                  'st_mode', 'st_uid', 'st_gid', 'st_nlink')
+        require(all(getattr(before, key) == getattr(after, key) == getattr(current, key)
+                    for key in fields), 'packaged_backup_changed')
+    return True
+
+
 def prepare(kit, state=STATE):
     require(os.geteuid() == 0, 'root_required', 403)
     kit = Path(kit).absolute()
@@ -801,6 +836,7 @@ def prepare(kit, state=STATE):
         private_write(app.runtime / 'bin' / name, code[name])
     app.engine = load_engine(trusted / 'fls_recovery_engine.py', code['fls_recovery_engine.py'])
     app.guard('runtime_ready')
+    preload_packaged_backup(app, kit)
     return app
 
 

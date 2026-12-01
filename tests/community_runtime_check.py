@@ -342,7 +342,7 @@ class RuntimeFixtures(unittest.TestCase):
     def test_daily_dump_accepts_single_disk_and_rejects_bad_permissions_or_redirects(self):
         folder = self.root / 'bin'; folder.mkdir()
         for name in ['db-dump-worker.py', 'system-backup.py', 'system-backup-worker.py',
-                     'archive_transports.py', 'fls_backup_encryption.py', 'fls_storage.py']:
+                     'archive_transports.py', 'fls_backup_encryption.py', 'fls_recovery_package.py', 'fls_storage.py']:
             source = TREE / 'bin' / name
             if not source.is_file(): source = ROOT / 'bin' / name
             shutil.copyfile(source, folder / name)

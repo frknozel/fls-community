@@ -6,6 +6,8 @@ FortiGate loglarını toplamak, incelemek, bütünlüğünü doğrulamak ve arş
 
 **[FLS Community 0.76.0](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) ilk kararlı Community sürümüdür.** Temiz Ubuntu 24.04 amd64 kurulumunu destekler. Mevcut FLS kurulumları yerinde güncellenemez. Web arayüzü şu anda Türkçe etiketler kullanır; İngilizce rehberler ilgili kontrolleri açıklar.
 
+**0.76.1 yayın hazırlığı:** otomatik kurtarma paketi her yeni yedeği, eşleşen kitini ve doğrulama dosyalarını tek indirmede birleştirir. Yerel QA adayı temiz kurulum, gerçek yedek oluşturma, internet ve kaynak sunucu olmadan ayrı temiz hedefte kurtarma ve normal reboot kabulünü geçti. Son imzalı paketin runtime eşitliği ve yayın hâlâ bekliyor; burada 0.76.1 yayımlandı iddiası yoktur. [Kabul kapsamına](docs/installation.tr.md) bakın.
+
 ## Özellikler
 
 - Cihaz/VDOM kapsamında log gezgini, filtreler, kayıt incelemesi ve CSV dışa aktarma.
@@ -20,13 +22,13 @@ Zaman damgası sağlayıcısının hesabı, kredileri ve ayrı dağıtım izni g
 
 **Ubuntu 24.04 LTS amd64**, **8 GiB RAM**, en az **40 GiB boş alan** ve düz **ext4 sistem bölümü** kullanın. Ubuntu kurulurken LVM ve RAID seçmeyin. Sistem diski benzersiz, kalıcı bir seri numarası veya WWID sunmalıdır; kimliği doğrulanamıyorsa kurulum durur. Bir disk yeterlidir; kurulum diğer diskleri silmez. VMware ESXi için VM kapalıyken `disk.EnableUUID=TRUE` ayarını etkinleştirin. Tam destek profili ve kabul geçmişi için [kurulum rehberine](docs/installation.tr.md) bakın.
 
-Önce indirme araçlarını yükleyin, sonra kararlı sürüme sabitlenmiş kurucuyu indirin:
+Aşağıdaki komutlar hazırlanan `v0.76.1` sürümüne sabitlidir ve yayımlanmış dosyalarını gerektirir. Yayın tamamlanana kadar [yayımlanmış 0.76.0 sürümü](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) kullanılabilir. Önce indirme araçlarını yükleyin, ardından sabit sürüm kurucusunu indirin:
 
 ```sh
 sudo apt-get update
 sudo apt-get install -y curl ca-certificates openssl python3
 curl --fail --show-error --location --proto '=https' \
-  https://raw.githubusercontent.com/frknozel/fls-community/v0.76.0/install.sh \
+  https://raw.githubusercontent.com/frknozel/fls-community/v0.76.1/install.sh \
   -o fls-install.sh
 sudo bash fls-install.sh --check
 ```
@@ -51,7 +53,7 @@ Veri kökü `/srv/fls-server`, ayrı depo diskinin bağlama noktası `/srv/fls-s
 
 ## Yedekleme ve kurtarma
 
-Sistem yedeği uygulama yapılandırmasını, hesapları ve uygulamanın imza/TLS anahtarlarını korur; geçmiş logları, kuyruk içeriğini ve arşiv geçmişini kapsamaz. Disk imajı değildir. Harici `age` kurtarma özel anahtarını ayrı saklayın; bu anahtar yedeğe veya kite dahil edilmez. Uygulama, **belirli bir yedeğe** ait planı ortak kurtarma kodu ve hazırlanmış runtime ile birleştirerek o yedeğe özel kurtarma kiti oluşturur. Eşleşen kit ve yedek başka bir uyumlu temiz hedefte tekrar kullanılabilir. Şu anda her yedek için kullanılabilecek hazır, genel bir kurtarma kiti indirmesi yoktur.
+Sistem yedeği uygulama yapılandırmasını, hesapları ve uygulamanın imza/TLS anahtarlarını korur; geçmiş logları, kuyruk içeriğini ve arşiv geçmişini kapsamaz. Disk imajı değildir. 0.76.1 ile her yeni yedek; o yedeği, eşleşen kitini, çevrimdışı runtime'ı ve yönergeleri içeren tek doğrulanmış kurtarma paketini otomatik oluşturur. İş ancak bütün paket doğrulandığında başarılı olur. Paketi ve checksum dosyasını indirip kaynak sunucu dışında saklayın. Uyumlu temiz hedef, içindeki yedeği başka tarayıcı yüklemesi olmadan açar; geri yükleme yine açık onay ister. Mevcut 0.76.0 yedekleri ayrı yedek + eşleşen kit akışını korur. Harici `age` kurtarma özel anahtarını ayrı saklayın; pakete hiçbir zaman dahil edilmez. Şifreleme açıksa kurtarma paketinin tamamı şifrelenir.
 
 [Kurtarma genel bakışına](recovery/README.tr.md) ve [yedekleme ve geri yükleme rehberine](docs/system-backup-restore.tr.md) bakın. Geri yükleme, dış işlerin kapalı olduğu ve 8443 portunda salt okunur HTTPS paneli sunan izole bir prova açar; yedeğin geri yüklenmesi üretim log alımını otomatik olarak açmaz.
 

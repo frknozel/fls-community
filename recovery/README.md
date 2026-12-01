@@ -2,70 +2,73 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
-This directory explains the recovery workflow. **It is not a downloadable recovery
-kit and contains no backup, private key or installation-specific plan.**
+This directory documents recovery; it does not contain installation secrets or a
+universal recovery kit.
 
-FLS Community currently creates a kit from the administrator panel for a selected,
-verified system backup. Use **Settings → Archive and Backup → FLS System Backup →
-Restore from backup**; the current Turkish panel calls the last action **Yedekten
-geri dön**. This downloads a kit; it does not restore anything on the source.
+## One package for each new system backup
 
-## What to keep outside the source server
+0.76.1 adds the automatic package workflow below. A local QA candidate passed a real offline clean-target restore and normal reboot while its source was inaccessible. Final release-package equivalence and publication remain pending; see the [acceptance scope](../docs/installation.md).
 
-- The verified system backup, SHA-256 file and verification report.
-- The kit downloaded for that backup, including its original `plan.json`.
-- If encryption is used, the `.age` copy and its verification files, with the
-  recovery **private key stored separately**.
+The automatic package workflow creates
+`fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz` for every new system backup. It contains
+that verified backup, its matching recovery kit and plan, offline dependencies,
+checksums, verification report and instructions. Download **Recovery package** and
+its SHA-256 file from **Settings → Archive and Backup → FLS System Backup** and keep
+them outside the source server. The FTPS action transfers this complete package.
 
-Download the recovery set while the source is available. The backup contains
-application credentials, SQL accounts and private keys: never put it, the private
-key or private recovery metadata in GitHub or an issue report.
+The backup job succeeds only after the complete package has been verified. If
+runtime preparation or packaging fails, the job fails and retains the verified
+inner backup for diagnosis; it never reports a complete recovery package. Runtime
+packages are downloaded automatically if absent, using the source's authenticated
+APT metadata without installing or upgrading host packages. A valid cached runtime
+is verified and reused. Existing saved packages retain their original code and
+runtime, even after the source is upgraded.
 
-## Is the kit specific to one installation or target VM?
+The recovery package contains FLS credentials and private signing/TLS keys. Store
+it privately. With backup encryption enabled, download or transfer the encrypted
+**complete package** instead. Keep its external `age` recovery private key
+separately; it is never added to the package. A clean target needs a trusted `age`
+installation to decrypt the outer package before opening it. For an entirely
+offline recovery, prepare that tool beforehand.
 
-The kit combines reusable code with a backup-specific plan:
+## Restore when the source no longer boots
 
-| Member | Role |
-| --- | --- |
-| `start.py` and four `bin/*.py` helpers | Recovery bootstrap and trusted code |
-| `runtime.tar.gz` | Offline Ubuntu 24.04 amd64 / PHP 8.3 dependencies and `age` |
-| `plan.json` | Source-machine hash, pinned backup/runtime and encrypted-copy public metadata |
-| `README.txt` | Instructions naming the selected backup |
+Use a separate clean Ubuntu 24.04 amd64 target, 8 GiB RAM, sufficient free disk
+space, plain ext4 and a verifiable unique disk identity. Do not install FLS first.
+Verify the saved checksum from your trusted source, then extract the package into
+a new private directory as root:
 
-It contains neither the backup nor the `age` private key. No shared bootstrap
-password is shipped: a one-time code and TLS certificate are generated on the target.
+```sh
+sudo -i
+sha256sum --check fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz.sha256
+mkdir -m 0700 /root/fls-recovery-new
+tar -xzf fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz -C /root/fls-recovery-new
+python3 /root/fls-recovery-new/fls-recovery/start.py
+```
 
-**It is not pre-bound to a target VM's hardware or disk UUID.** The same kit and
-matching backup can be used on more than one compatible clean target. Changing the
-target alone does not require generating another kit. Each running wizard binds
-to its current target and rejects a changed identity or the source machine.
+The included backup is loaded automatically; the wizard does not need another
+browser upload. Follow the console's HTTPS URL on port `8444`, compare its TLS
+fingerprint, and use its newly generated one-time code. Review **Validate backup
+and preview**, then explicitly confirm the restore. No connection to the source
+server or a running source panel is needed.
 
-**A different backup needs its matching kit/plan.** Do not replace the backup or
-runtime with a similarly named file, edit the expected hashes, or disable identity
-checks. The eight-hour limit is for a running wizard session, not an expiry of the
-saved kit or a lock to one target VM.
+The result remains a paused single-disk rehearsal on port `8443`. Collection,
+paid timestamping and external transfers stay disabled for administrator review.
+Historical logs and the old disk/boot layout are excluded from FLS System Backup.
+See the [complete guide](../docs/system-backup-restore.md) for prerequisites,
+encryption, checks and the supported scope.
 
-## Where do I download it?
+## Existing backups and kit binding
 
-Use the selected backup's panel action after [preparing the source runtime](../docs/system-backup-restore.md#prepare-the-offline-runtime-on-the-source).
-There is currently no separate generic recovery-kit asset on GitHub. GitHub's
-source ZIP/tarball and the full Community installation release are not substitutes.
-Splitting a future common downloadable kit from a private plan is not implemented.
+Earlier backups use the separate backup + matching eight-file kit workflow. Keep
+those original pairs; this update does not retrofit existing archives. The legacy
+panel action **Restore from backup / Yedekten geri dön** remains available.
 
-The existing matching kit can be stored offline and reused without regenerating
-it merely because the recovery target changed. Keep its plan and provenance
-alongside the matching backup; do not publish them as a universal kit.
+Every kit binds its exact backup and runtime hashes and the source machine's
+hashed identity. It is not pre-bound to a target VM or disk UUID: the same saved
+package can be used on another compatible clean target. Each running wizard
+checks its target identity and rejects the source machine. A different backup
+needs its own matching plan. Never edit these identity or hash checks.
 
-## Start on a clean target
-
-Use a separate clean Ubuntu 24.04 amd64 target with plain ext4 and a verifiable,
-unique disk identity. Do not install FLS there first. The supported result is a
-paused single-disk rehearsal, with collection and external jobs disabled, not
-production activation. Historical logs and the original two-disk layout are not
-restored by this workflow.
-
-Follow the [backup and recovery guide](../docs/system-backup-restore.md) for source
-preparation, target prerequisites, extraction, the HTTPS wizard on port `8444`,
-the restored application on `8443`, and normal-reboot checks. [Publication
-status](../docs/publication-status.json) records the accepted RC10 runtime scope
-and its verified equivalence to the stable package.
+The published `v0.76.0` assets are immutable and use the earlier separate-kit
+workflow; the automatic package change requires an updated application release.

@@ -13,7 +13,48 @@ Kitin seçilen yedekle ilişkisi için kısa [Kurtarma](../recovery/README.tr.md
 açıklamasına bakın. Desteklenen otomatik akış, **ayrı ve temiz hedefte tek diskli,
 duraklatılmış prova** akışıdır; üretime geçiş veya yerinde geri yükleme değildir.
 
-## Kurtarma takımını oluşturma ve saklama
+## Otomatik tam kurtarma paketi
+
+0.76.1 ile uygulama her yeni sistem yedeğiyle
+`fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz` oluşturur. İçinde doğrulanmış özgün
+yedek, onun eşleşen kiti ve planı, çevrimdışı runtime, checksum, doğrulama raporu
+ve yönergeler vardır. İş ancak tam paket doğrulanınca başarılı olur. Kit veya
+bağımlılık indirme hatasında iş başarısızdır; doğrulanmış iç yedek inceleme için
+korunur. Yayımlanmış `v0.76.0` dosyaları aşağıdaki ayrı-kit akışını kullanmaya devam
+eder; güncelleme eski arşivleri değiştirmez.
+
+Panelde **Kurtarma paketi** bağlantısını kullanın; paketi, SHA-256 dosyasını ve
+raporu kaynak dışında saklayın. FTPS aynı tam paketi aktarır. Şifreleme etkinse
+paketin tamamı şifrelenir; dış kurtarma özel anahtarını ayrı saklayın. Şifreli dış
+paketi açmadan önce güvenilen `age` kurulumu, saklanan `.age` checksum'u ve
+şifreleme raporu kullanılır. Çevrimdışı kurtarmada bu açıcı hedefte önceden hazır
+olmalıdır. Paket kendi dış kurtarma anahtarını içermez.
+
+İlk yedek eksik runtime bağımlılıklarını güvenilen APT metadatasıyla otomatik
+indirir; kaynak paket listelerini güncellemez, paket kurmaz/yükseltmez, servis
+değiştirmez. Sonraki yedekler önbelleği doğrulayıp kullanır. Erişilemeyen veya
+eskimiş paket deposu açık hata verir. Saklanan her paket kendi kod, runtime ve
+yedek hash'lerini sabitler; sonraki kaynak yükseltmeleri onu değiştirmez.
+
+Aşağıdaki gereksinimleri sağlayan ayrı temiz hedefte, zaman yer tutucusunu gerçek
+paket adıyla değiştirerek çalıştırın:
+
+```sh
+sudo -i
+sha256sum --check fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz.sha256
+mkdir -m 0700 /root/fls-recovery-new
+tar -xzf fls-system-YYYYMMDD-HHMMSSZ.recovery.tar.gz -C /root/fls-recovery-new
+python3 /root/fls-recovery-new/fls-recovery/start.py
+```
+
+Kaynak erişilemiyor olabilir. İçteki yedek otomatik alınır; tarayıcıdan yeniden
+yüklemek gerekmez. Konsoldaki TLS parmak izini karşılaştırıp yeni tek kullanımlık
+kodla HTTPS sihirbazına girin; yedeği doğrulama, önizleme ve geri yükleme onayını
+ayrıca tamamlayın. Sonuç duraklatılmış tek diskli provadır; log alımı, ücretli işler
+ve dış aktarım kendiliğinden başlamaz. Kılavuz başındaki kapsam ve geçmiş log
+verilerinin dışlanması değişmez.
+
+## Önceki sürümler: ayrı yedek ve kit
 
 1. Yönetici olarak **Ayarlar → Arşiv ve Yedekleme → FLS System Backup** düğmesine
    basın. İş arka planda ilerler. Yalnız **Doğrulandı** durumundaki yedeği kullanın.
@@ -48,7 +89,7 @@ anahtar eşleşmelerini sınar. Ayrı Ubuntu üzerinde uçtan uca provanın yeri
 
 ## Kit neye bağlıdır?
 
-Panel şu anda sekiz dosyalı bir kit üretir. Beş Python dosyası ve çevrimdışı
+Bağımsız panel işlemi sekiz dosyalı kit üretir; yeni tam paket aynı kit düzenini içerir. Beş Python dosyası ve çevrimdışı
 Ubuntu 24.04 amd64 / PHP 8.3 runtime, yeniden kullanılabilen kod ve bağımlılıklardır.
 `plan.json` ise seçilen yedeğin adını, boyutunu ve SHA-256'sını, kaynak makinenin
 hash'lenmiş kimliğini, runtime hash'ini ve doğrulanmış şifreli kopya tanımlarını
@@ -87,7 +128,7 @@ doğrular ve kurulu yardımcıyla runtime'ı yayımlar. Kaynak işletim sistemin
 kurmaz/yükseltmez, kurulu FLS dosyalarını değiştirmez, kaynak servislerini
 başlatıp durdurmaz. Kaynakta çalıştırılır; **boş kurtarma hedefinde çalıştırılmaz**.
 
-Araç Community 0.76.0 / şema 47 ister. Root sahipli kurulum makbuzunu bütün kurulu
+Güncel araç Community 0.76.1 / şema 47 ister. Root sahipli kurulum makbuzunu bütün kurulu
 dosya envanteriyle, hash ve izinler dahil karşılaştırır; içe aktardığı iki
 yardımcının ayrıca sabit hash'leri vardır. Plan `source_version` ve
 `source_inventory_sha256` alanlarını gösterir. Değiştirilmiş kurulumu kabul ettirmek
@@ -159,7 +200,7 @@ sudo apt-get install -y python3 openssl systemd iproute2
 
 Kitin çevrimdışı FLS bağımlılıkları bu başlangıç gereksinimlerinin yerine geçmez.
 
-## Provayı çalıştırma
+## Eski bağımsız kitle provayı çalıştırma
 
 1. Güvenilen ve eşleşen kiti yeni hedefe kopyalayın. Eşleşen yedeği ve gerekirse
    dışarıda tutulan `age` anahtarını yönetim bilgisayarından erişilebilir tutun.
@@ -224,7 +265,11 @@ bilinmeyen veya yarım apply'ı tekrar oynatmayın. Önce tanı koyun; yeni dene
 diskleri koruyun; prova onarımı için bunları biçimlendirmeyin veya canlı kaynağı
 değiştirmeyin.
 
-## Kabul kapsamı ve önceki sürümler
+## 0.76.1 otomatik paket kabulü
+
+Yerel 0.76.1 QA adayı, runtime önbelleği başlangıçta yokken gerçek yedek oluşturmayı geçti. Saklanan tam paket, kaynak erişilemez durumdayken interneti olmayan ayrı temiz hedefte geri yüklendi. Dağıtılan `start.py`, içindeki yedeği elle yükleme olmadan ve tek açık apply ile açtı. Bağımsız önce/sonra gözlemleri kurulu envanteri ve dokuz anahtarı, özgün yedekle tam eşit 14 yapılandırma tablosunu, diğer altı tablonun belgelenmiş sıfırlama değerleri ile satır sayılarını ve 23 SQL kimlik bilgisiyle girişi doğruladı. Bu altı tablonun sıfırlanmayan sütunları özgün yedekle bağımsız karşılaştırılmadı. Hipervizör reset'i veya güç döngüsü olmadan normal reboot sonrasında geri yüklenen durum eşit kaldı. Gözlemcinin TLS kontrolleri yalnız GET kullandı; oturum açmadı veya UI POST sözleşmesini tekrarlamadı. Sayılar ve sınırlar için [kurulum kabul kapsamına](installation.tr.md) bakın. Son paket eşitliği ve yayın hâlâ bekliyor.
+
+## Tarihî kabul kapsamı ve önceki sürümler
 
 [Yayın kaydı](publication-status.json), tarihsel denemeleri son kabulden ayrı tutar.
 İmzalı RC10'dan alınan yeni yedek ve kit, gerçek temiz hedefte geri yüklemeyi

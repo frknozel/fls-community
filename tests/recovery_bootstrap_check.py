@@ -120,6 +120,56 @@ class BootstrapTests(unittest.TestCase):
         with self.assertRaisesRegex(bootstrap.BootstrapError, 'plan_runtime_name_invalid'):
             bootstrap.validate_plan(bad)
 
+    def package_input(self, content=DATA):
+        kit = self.root / 'fls-recovery'
+        kit.mkdir()
+        folder = self.root / 'backup'
+        folder.mkdir()
+        (folder / plan()['backup']['filename']).write_bytes(content)
+        (self.root / 'manifest.json').write_text(json.dumps({
+            'schema': 'fls-recovery-package-v1', 'backup': plan()['backup']}))
+        return kit, folder / plan()['backup']['filename']
+
+    def test_package_preloads_exact_backup_without_validating_or_restoring(self):
+        kit, _ = self.package_input()
+        self.assertTrue(bootstrap.preload_packaged_backup(self.app, kit))
+        self.assertEqual(self.app.status, 'uploaded')
+        self.assertEqual(self.app.artifact.read_bytes(), DATA)
+        self.assertEqual((self.engine.inspections, self.engine.restores), (0, 0))
+        self.assertIsNone(self.app.preview)
+
+    def test_legacy_kit_keeps_upload_workflow(self):
+        self.assertFalse(bootstrap.preload_packaged_backup(self.app, self.root / 'fls-recovery'))
+        self.assertEqual(self.app.status, 'waiting_upload')
+
+    def test_package_missing_input_cannot_silently_fall_back_to_upload(self):
+        kit, archive = self.package_input()
+        archive.unlink()
+        with self.assertRaisesRegex(bootstrap.BootstrapError, 'packaged_backup_missing'):
+            bootstrap.preload_packaged_backup(self.app, kit)
+        self.assertIsNone(self.app.artifact)
+
+    def test_package_rejects_wrong_bytes_before_validation(self):
+        kit, _ = self.package_input(b'x' * len(DATA))
+        with self.assertRaisesRegex(bootstrap.BootstrapError, 'upload_hash_mismatch'):
+            bootstrap.preload_packaged_backup(self.app, kit)
+        self.assertIsNone(self.app.artifact)
+        self.assertEqual(self.engine.inspections, 0)
+
+    def test_package_symlink_and_mismatched_manifest_are_refused(self):
+        kit, archive = self.package_input()
+        elsewhere = self.root / 'other'
+        archive.rename(elsewhere)
+        archive.symlink_to(elsewhere)
+        with self.assertRaisesRegex(bootstrap.BootstrapError, 'packaged_backup_unsafe'):
+            bootstrap.preload_packaged_backup(self.app, kit)
+        archive.unlink()
+        elsewhere.rename(archive)
+        (self.root / 'manifest.json').write_text(json.dumps({
+            'schema': 'fls-recovery-package-v1', 'backup': {**plan()['backup'], 'sha256': '0' * 64}}))
+        with self.assertRaisesRegex(bootstrap.BootstrapError, 'package_manifest_invalid'):
+            bootstrap.preload_packaged_backup(self.app, kit)
+
     def test_source_machine_and_used_hosts_refused_before_any_mutation(self):
         with patch.object(bootstrap, 'RecoveryApplication', side_effect=AssertionError('host write forbidden')), \
              patch.object(bootstrap.subprocess, 'run', side_effect=AssertionError('command forbidden')):

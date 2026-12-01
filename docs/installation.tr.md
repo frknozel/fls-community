@@ -4,7 +4,15 @@
 
 `v0.76.0`, Ubuntu 24.04 amd64, düz ext4 kök ve doğrulanmış kalıcı disk kimliği için ilk kararlı Community sürümüdür. Aynı kernel bölümünü gösteren farklı blok aygıtı adları kabul edilir; root sahipliği, gerçek blok aygıtı, tek UUID ve kalıcı fiziksel kimlik koşulları korunur. Mevcut FLS/veritabanı bulunan hedef reddedilir; kurucu yerinde güncelleme değildir.
 
-## Kararlı sürümün kabul kapsamı
+## 0.76.1 otomatik kurtarma paketi kabulü
+
+Uygulama sürümü `0.76.1` olan, yerel olarak imzalanmış `v0.76.1-rc.1` QA adayı temiz kaynak kurulumunu ve gerçek ilk yönetici/parola akışını geçti. İlk yedekleme işi eksik çevrimdışı runtime'ı otomatik hazırladı, doğrulanmış tam kurtarma paketini oluşturdu ve altı authenticated indirmeyi geçti. Ayrı elle runtime hazırlığı yapılmadı.
+
+Kaynağa kontrollü kapatma isteği verilip kaynak erişilemez olduktan sonra saklanan gerçek paket, internet erişimi olmayan ayrı temiz Ubuntu hedefinde geri yüklendi. Dağıtılan `start.py`, yanındaki yedeği otomatik açtı: sıfır tarayıcı yüklemesi ve tek açık apply onayı. Kontrollü normal reboot öncesi ve sonrasındaki bağımsız gözlemler; 388 kurulu sürüm dosyasını, dokuz anahtar dosyasını, özgün yedekle tam eşit 14 yapılandırma tablosunu, diğer altı tablonun belgelenmiş sıfırlama değerleri ile satır sayılarını ve 23 SQL kimlik bilgisiyle girişi doğruladı. Bu altı tablonun sıfırlanmayan sütunları özgün yedekle bağımsız karşılaştırılmadı. Güncel yapılandırma digest'leri dahil geri yüklenen durum reboot boyunca eşit kaldı. Yeni hedefin system-root kimliği, maskeli dış işler, boş olay/iş geçmişi ve raw/queue/archive-manifests yolları, üç prova servisi, sıfır başarısız birim ve TCP 5514 dinleyicisinin yokluğu geçti. Doğrulanmış loopback HTTPS GET'leri giriş sayfasını ve asset'leri kapsadı; bağımsız gözlemci oturum açmadı veya UI POST'u göndermedi. Kaynak erişilemez kalırken normal reboot, hipervizör reset'i veya güç döngüsü olmadan geri döndü.
+
+Export edilen kaynak, PHP 8.3 ile 22 public workflow fixture betiğinin tümünü geçti: 482 testin 479'u çalıştı, isteğe bağlı HTTPS kapsamındaki üç test bilerek atlandı. Yerel fixture'ların tamamı accidental-live-access guard altında root çalıştı; GitHub'ın yetkisiz kullanıcıyla çalışmasını birebir temsil etmez. Son kararlı paket yayımlanmadan önce, incelenen sürüm/belge metadata'sı dışındaki runtime baytları, izinleri ve yolları bu sınanan adayla aynı kalmalıdır. **Son kararlı paketin doğrudan VM koşusu veya tamamlanmış 0.76.1 yayını iddia edilmez.** Üretime geçiş, özgün iki diskli topoloji, şifreli paketle kurtarma koşusu ve dış FTPS/sağlayıcı çalışması bu kabulün dışındadır.
+
+## Tarihî 0.76.0 kabul kapsamı
 
 RC9 ile aynı collector binary'si ve değişmeyen ilgili alım/depo kodu kullanılır. Gerçek FortiGate alımı, 192 kaydın tam raw/indeks alanları ve konumları, ikinci diske taşıma, yönetilen depo durdurma/onarım, salt okunur ext4 başlangıç koruması ve fiziksel depo yokluğu cold boot/yeniden bağlama kabulü bu sürümden taşınan kanıtlardır. Kurulu collector 23 geçici hata senaryosunu sıfır atlama ile geçti. İlk kapasite süresi aşımı korunur; sonraki başarılı koşularda özgün süre sınırı değiştirilmedi.
 

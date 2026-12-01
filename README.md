@@ -6,6 +6,8 @@ Open source software for collecting, exploring, verifying and archiving FortiGat
 
 **[FLS Community 0.76.0](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) is the first stable Community release.** It supports a clean Ubuntu 24.04 amd64 installation. Existing FLS installations cannot be upgraded in place. The web interface currently uses Turkish labels; the guides explain the relevant controls in English.
 
+**0.76.1 publication preparation:** automatic recovery packages combine each new backup, its matching kit and verification files in one download. A local QA candidate passed fresh installation, real backup creation, recovery on a separate clean target without internet or the source server, and a normal reboot. Final signed-package runtime equivalence and publication remain pending; no 0.76.1 release is claimed published here. See the [acceptance scope](docs/installation.md).
+
 ## Features
 
 - Device and VDOM log explorer with filters, record inspection and CSV export.
@@ -20,13 +22,13 @@ Timestamp provider accounts, credits and separately licensed client SDKs are not
 
 Use **Ubuntu 24.04 LTS amd64**, **8 GiB RAM**, at least **40 GiB free space** and a plain **ext4 system partition**. Do not select LVM or RAID when installing Ubuntu. The system disk must expose a unique, persistent serial number or WWID; installation stops when its identity cannot be verified. One disk is sufficient, and installation does not erase other disks. On VMware ESXi, enable `disk.EnableUUID=TRUE` while the VM is powered off. See the [installation guide](docs/installation.md) for the full profile and acceptance history.
 
-Install the download tools, then fetch the installer pinned to the stable release:
+The commands below are pinned to the prepared `v0.76.1` release and require its published assets. Until publication, the [published 0.76.0 release](https://github.com/frknozel/fls-community/releases/tag/v0.76.0) remains available. Install the download tools, then fetch the pinned installer:
 
 ```sh
 sudo apt-get update
 sudo apt-get install -y curl ca-certificates openssl python3
 curl --fail --show-error --location --proto '=https' \
-  https://raw.githubusercontent.com/frknozel/fls-community/v0.76.0/install.sh \
+  https://raw.githubusercontent.com/frknozel/fls-community/v0.76.1/install.sh \
   -o fls-install.sh
 sudo bash fls-install.sh --check
 ```
@@ -51,7 +53,7 @@ The data root is `/srv/fls-server`; a separate storage disk uses `/srv/fls-stora
 
 ## Backup and recovery
 
-A system backup preserves application configuration, accounts and application signing/TLS keys, but excludes historical logs, queue contents and archive history. It is not a disk image. Keep the external `age` recovery private key separately; it is not included in the backup or kit. The application generates a recovery kit for a **specific backup**, combining that backup's plan with shared recovery code and the prepared runtime. A matching kit and backup can be reused on another compatible clean target. There is currently no generic recovery kit download ready for every backup.
+A system backup preserves application configuration, accounts and application signing/TLS keys, but excludes historical logs, queue contents and archive history. It is not a disk image. From 0.76.1, every new backup automatically produces one verified recovery package containing that backup, its matching kit, offline runtime and instructions. The job succeeds only after the whole package verifies. Download the package and its checksum, and keep them outside the source server. A clean compatible target loads the included backup without another browser upload; restoration still requires explicit confirmation. Existing 0.76.0 backups retain their separate backup + matching kit workflow. Keep the external `age` recovery private key separately; it is never included in the package. With encryption enabled, the whole recovery package is encrypted.
 
 See the [recovery overview](recovery/README.md) and [backup and restore guide](docs/system-backup-restore.md). Restoration opens an isolated rehearsal with external jobs disabled and a read-only HTTPS panel on port 8443; restoring a backup does not automatically enable production log intake.
 

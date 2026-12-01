@@ -20,7 +20,8 @@ SCHEMA='fls-community-release-files-v1'
 ACCEPTANCE=('external_clean_vm_pending','external_clean_vm_passed')
 # A usable installer release must also carry its logs-free backup resources.
 # These must be tracked by the sanitized export, not merely found on disk.
-REQUIRED_RUNTIME_RESOURCES=frozenset({'bin/system-backup.py', 'docs/system-backup-restore.md'})
+REQUIRED_RUNTIME_RESOURCES=frozenset({'bin/system-backup.py', 'bin/fls_recovery_package.py',
+                                    'bin/ensure-recovery-runtime.py', 'docs/system-backup-restore.md'})
 
 
 def digest(path):
